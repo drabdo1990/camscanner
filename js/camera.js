@@ -10,7 +10,7 @@ const SLOW_MS = 330;      // a detection slower than this switches to DET_SLOW
 const INTERVAL = 100;     // minimum ms between detections
 const HOLD_MS = 900;      // corners must stay put this long
 const MIN_SAMPLES = 4;    // ...and be seen this many times
-const ANCHOR_TOL = 0.012; // allowed drift from where the hold began, as a fraction of the frame diagonal
+const ANCHOR_TOL = 0.016; // allowed drift from where the hold began, as a fraction of the frame diagonal
 const SPEED_MAX = 0.035;  // fastest allowed corner movement, in frame diagonals per second
 const SMOOTH = 0.5;       // weight of the new detection when smoothing out detector jitter
 const SHARP_NEAR = 0.85;  // current sharpness must be at least this fraction of the best seen in the hold
@@ -31,6 +31,7 @@ export class Camera {
   #smooth = null; #anchor = null; #since = 0; #samples = 0; #lastT = 0;   // steadiness
   #sharp = null; #sharpBest = 0; #sharpPrev = null;                        // focus
   #miss = 0;                                                               // consecutive detections without a document
+  #v = 0;                                                                  // averaged corner speed (frame diagonals per second)
   #last = null;                                                            // corners of the last capture, while that page is still in view
 
   /** root: the #camera section. onCapture(canvas, corners|null) is called once per capture. */
@@ -103,15 +104,17 @@ export class Camera {
       const prev = this.#smooth;
       // Smooth detector jitter; a big jump means a new scene, so restart from the raw value
       this.#smooth = prev && moved(raw, prev) < 0.05 * diag ? raw.map((p, i) => [p[0] * SMOOTH + prev[i][0] * (1 - SMOOTH), p[1] * SMOOTH + prev[i][1] * (1 - SMOOTH)]) : raw;
-      const speed = prev && this.#lastT ? moved(this.#smooth, prev) / ((now - this.#lastT) / 1000) / diag : 0;
+      const inst = prev && this.#lastT ? moved(this.#smooth, prev) / ((now - this.#lastT) / 1000) / diag : 0;
+      const speed = this.#v = prev && this.#lastT ? 0.5 * this.#v + 0.5 * inst : 0; // averaged: one jittery sample (hand tremor, detector rounding) is not movement
       this.#lastT = now;
       if (!this.#anchor || moved(this.#smooth, this.#anchor) > ANCHOR_TOL * diag || speed > SPEED_MAX) {
         this.#resetHold(); this.#anchor = this.#smooth; this.#since = now;
       }
-      this.#samples++;
-      this.#sharpPrev = this.#sharp;
-      this.#sharp = this.#sharp == null ? sharp : 0.6 * this.#sharp + 0.4 * sharp;
-      this.#sharpBest = Math.max(this.#sharp, this.#sharpBest * SHARP_DECAY);
+      if (++this.#samples > 1) { // the first frame of a hold is often an outlier (about 2x too sharp at stream start); as the remembered best it blocked capture for ~2 s
+        this.#sharpPrev = this.#sharp;
+        this.#sharp = this.#sharp == null ? sharp : 0.6 * this.#sharp + 0.4 * sharp;
+        this.#sharpBest = Math.max(this.#sharp, this.#sharpBest * SHARP_DECAY);
+      }
     } else if (++this.#miss > GRACE) { this.#smooth = null; this.#lastT = 0; this.#resetHold(); }
 
     const shown = this.#smooth && this.#miss <= GRACE ? this.#smooth : null; // keeps the outline through a missed detection or two

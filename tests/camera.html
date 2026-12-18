@@ -30,6 +30,8 @@ const PROFILES = [
 const frame = document.getElementById('app'); await new Promise(r => frame.addEventListener('load', r, { once: true }));
 const win = frame.contentWindow, doc = frame.contentDocument, $ = s => doc.querySelector(s);
 for (let i = 0; i < 80 && $('#status').textContent.startsWith('Loading'); i++) await w(500);
+// Warm the engine up first: the very first detection includes OpenCV's start-up (1-2 s), which is not what the rows measure.
+$('#sample').click(); for (let i = 0; i < 80 && !/Document found|No document/.test($('#status').textContent); i++) await w(250); await w(1500); $('#new').click();
 const origPost = win.Worker.prototype.postMessage;
 let latency = 0;
 win.Worker.prototype.postMessage = function (m, t) { // delay detection messages to mimic a slow phone
@@ -37,7 +39,9 @@ win.Worker.prototype.postMessage = function (m, t) { // delay detection messages
 };
 
 let pass = 0;
-for (const p of PROFILES) {
+// ?only=N&rep=R repeats one profile R times (to measure how often it passes); no keep-scanning row then
+const Q = new URLSearchParams(location.search), only = Q.get('only'), RUN = only == null ? PROFILES : Array(+Q.get('rep') || 1).fill(PROFILES[+only]);
+for (const p of RUN) {
   latency = p.latency || 0;
   const fc = document.createElement('canvas'); fc.width = 1280; fc.height = 720; const g = fc.getContext('2d');
   let t0 = performance.now();
@@ -64,7 +68,7 @@ for (const p of PROFILES) {
 
 // Keep scanning: the page stays in view after a capture, so it must be saved once, not again and again; then it
 // leaves the view and comes back, and the next capture must happen.
-{
+if (only == null) {
   const fc = document.createElement('canvas'); fc.width = 1280; fc.height = 720; const g = fc.getContext('2d'); let present = true;
   const draw = () => { g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, 1280, 720); if (!present) return;
     g.beginPath(); BASE.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); g.fillStyle = '#f4f1ea'; g.fill();
@@ -82,6 +86,6 @@ for (const p of PROFILES) {
   document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>keep scanning: page left in view</td><td>${first} saved, ${dup} duplicates, ${again} after it returned</td><td></td><td></td><td>saved once; the next page is taken after it leaves</td><td>${ok ? 'pass' : 'FAIL'}</td></tr>`);
   clearInterval(iv); $('#camclose').click(); $('#keep').checked = false;
 }
-document.getElementById('summary').textContent = `Passed ${pass} / ${PROFILES.length + 1}`;
-window.__sim = { pass, total: PROFILES.length + 1 };
+document.getElementById('summary').textContent = `Passed ${pass} / ${only == null ? PROFILES.length + 1 : RUN.length}`;
+window.__sim = { pass, total: only == null ? PROFILES.length + 1 : RUN.length };
 </script></body></html>

@@ -70,7 +70,7 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests
-`tests/camera.html` simulates a phone camera feeding the real app (hand sway, panning, autofocus hunting, moving closer, a slow device, shaking) and checks that auto-capture waits for each and fires soon after the camera settles, and that with Keep scanning a page left in view is saved once (the next one is taken after it leaves). Currently 7 / 7, but the hand-sway row is borderline (it captured in 2.4 to 5.8 s over six runs against a 3 s limit, so it can fail on a busy machine). It uses a synthetic feed, not a real camera.
+`tests/camera.html` simulates a phone camera feeding the real app (hand sway, panning, autofocus hunting, moving closer, a slow device, shaking) and checks that auto-capture waits for each and fires soon after the camera settles, and that with Keep scanning a page left in view is saved once (the next one is taken after it leaves). Currently 7 / 7; the hand-sway row captures in about 1.2 s (16 of 16 runs, limit 3 s). `?only=N&rep=R` repeats one row R times to measure how often it passes. It uses a synthetic feed, not a real camera.
 
 `tests/orient.html` rotates text pages (four Latin fonts, a barcode label, a table, Arabic) by 0/90/180/270 degrees, flat and also as tilted photos on a desk with corners from the real detector, and checks the turn the app reports: it must be right or unsure, never wrong. Currently 21 / 24 flat and 10 / 12 photo-like right, the rest unsure (tables, monospace and some serif text), 0 wrong (Arabic is informational and comes out unsure). Unsure means the page is left as it is.
 
