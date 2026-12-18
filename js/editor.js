@@ -24,7 +24,7 @@ export class Editor {
       });
       h.addEventListener('pointermove', e => {
         if (this.#drag !== i) return;
-        const l = this.#last, dt = Math.max(e.timeStamp - l.t, 1), dx = e.clientX - l.x, dy = e.clientY - l.y;
+        const l = this.#last, dt = Math.max(e.timeStamp - l.t, 8), dx = e.clientX - l.x, dy = e.clientY - l.y;
         this.#speed = 0.7 * this.#speed + 0.3 * Math.hypot(dx, dy) / dt * 1000; // smoothed px/s
         this.#last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
         const g = gainFor(this.#speed) / this.#scale;
@@ -42,6 +42,18 @@ export class Editor {
       });
     });
     new ResizeObserver(() => this.#src && this.#layout()).observe(stage.parentElement);
+  }
+
+  /** True when the four corners form a convex, non-crossing quadrilateral of sensible size. */
+  get valid() {
+    const p = this.#pts; let sign = 0, area = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = p[i], b = p[(i + 1) % 4], c = p[(i + 2) % 4];
+      const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (Math.abs(cross) < 1e-6 || (sign && Math.sign(cross) !== sign)) return false;
+      sign = Math.sign(cross); area += a[0] * b[1] - b[0] * a[1];
+    }
+    return Math.abs(area) / 2 > 0.01 * this.#src.width * this.#src.height;
   }
 
   get points() { return this.#pts.map(p => [...p]); }
@@ -76,14 +88,19 @@ export class Editor {
   #render() {
     const s = this.#scale;
     this.#poly.setAttribute('points', this.#pts.map(p => `${p[0] * s},${p[1] * s}`).join(' '));
+    this.#poly.classList.toggle('bad', !this.valid);
     this.#handles.forEach((h, i) => { h.style.transform = `translate(${this.#pts[i][0] * s}px,${this.#pts[i][1] * s}px)`; });
   }
 
   #paintMag() { // above the finger; flips below near the top edge
     const [px, py] = this.#pts[this.#drag], s = this.#scale;
     const x = px * s, y = py * s;
-    const top = y - MAG - 48 >= 0 ? y - MAG - 48 : y + 48;
-    const left = Math.min(Math.max(x - MAG / 2, 0), this.#stage.clientWidth - MAG);
+    const W = this.#stage.clientWidth, above = y - MAG - 48 >= 0;
+    let top = y - MAG - 48, left = Math.min(Math.max(x - MAG / 2, 0), W - MAG);
+    if (!above) { // no room above the finger: sit beside it (away from the nearer edge), never under the hand
+      top = Math.max(0, y - MAG / 2);
+      left = x < W / 2 ? Math.min(x + 56, W - MAG) : Math.max(x - 56 - MAG, 0);
+    }
     Object.assign(this.#mag.style, { left: left + 'px', top: top + 'px' });
     this.#mag.hidden = false;
     const win = MAG / ZOOM / s, g = this.#mag.getContext('2d');

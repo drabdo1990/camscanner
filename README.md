@@ -6,7 +6,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 
 ## Features
 - **Live camera scanning:** the camera view outlines the document as it finds it and captures only that area, automatically once the page is held steady (or with the Capture button). The result is cropped and straightened to the document; the rest of the frame is ignored. A progress bar shows the hold, and "Keep scanning" adds each page and reopens the camera for the next one
-- **Automatic edge detection** (OpenCV.js) with draggable corners and a 4x magnifier. Dragging is relative to where you touch (the corner never jumps) and slow drags move the corner only about a third of the finger's distance, so fine placement is easy; drag faster to cover distance
+- **Automatic edge detection** (OpenCV.js) with draggable corners and a 4x magnifier. Dragging is relative to where you touch (the corner never jumps) and slow drags move the corner only about a third of the finger's distance, so fine placement is easy; drag faster to cover distance. Swiping on the photo scrolls the page (only the corner dots capture touch). If you drag corners so the outline crosses itself it turns red and the preview keeps the last good crop
 - **Live preview** of the straightened result while you adjust
 - **Looks:** color, gray, black & white; rotate left/right
 - **Multi-page documents:** add pages, reorder or remove them, export one PDF. Pages are saved on your device (IndexedDB) and restored when you reopen the page

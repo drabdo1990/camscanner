@@ -35,6 +35,7 @@ document.querySelectorAll('input[name=theme]').forEach(r => { r.onchange = () =>
 /* ---------- live preview: coalesces bursts into at most one crop in flight ---------- */
 let inflight = false, dirty = false;
 async function recrop() {
+  if (!editor.valid) { status('The corners cross. Drag them back so the outline is a four-sided shape.'); return; }
   if (inflight) { dirty = true; return; }
   inflight = true; busy(true);
   try {
@@ -43,6 +44,7 @@ async function recrop() {
       const img = await scanner.crop(editor.points, filter, rot);
       out.width = img.width; out.height = img.height;
       out.getContext('2d').putImageData(img, 0, 0);
+      if ($('#status').textContent.startsWith('The corners cross')) status('Selection updated.');
       $('#size').textContent = `${img.width} × ${img.height}px`;
       document.querySelectorAll('.dl').forEach(b => { b.disabled = false; });
     } while (dirty);
