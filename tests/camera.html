@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Camera auto-capture simulator</title>
+<style>body{font:14px system-ui;margin:16px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:left}.ok{background:#d9f7d9}.bad{background:#fbd5d5}iframe{width:420px;height:560px;border:1px solid #999;float:right;margin-left:16px}</style></head>
+<body>
+<iframe id="app" src="../index.html"></iframe>
+<h1>Camera auto-capture simulator</h1>
+<p>Feeds the real app a fake camera (a page on a desk) with phone-like behaviour: hand sway and tremor, steady walking pans, autofocus hunting, moving closer, and a slow device. Each row checks that capture is <b>not</b> triggered while the camera is moving or blurry and <b>is</b> triggered soon after it settles. Serve the repo root and open <code>/tests/camera.html</code>.</p>
+<p id="summary">Running…</p><table id="t"><tr><th>profile</th><th>captured at</th><th>speed at capture (%diag/s)</th><th>blur at capture (px)</th><th>rule</th><th></th></tr></table>
+<script type="module">
+const w = ms => new Promise(r => setTimeout(r, ms));
+const BASE = [[300, 100], [960, 140], [1010, 620], [250, 590]], DIAG = Math.hypot(1280, 720);
+const sway = t => [10 * Math.sin(2 * Math.PI * 0.5 * t / 1000) + 2 * Math.sin(2 * Math.PI * 8 * t / 1000),
+                   7 * Math.cos(2 * Math.PI * 0.4 * t / 1000) + 2 * Math.sin(2 * Math.PI * 9 * t / 1000)];
+// Each profile: offset(t) -> {dx, dy, s (scale), b (blur px)}, optional device latency, and what counts as a pass
+const PROFILES = [
+  { name: 'handheld sway + tremor', f: t => { const [dx, dy] = sway(t); return { dx, dy, s: 1, b: 0 }; },
+    pass: r => r.ms < 3000, rule: 'captures within 3 s' },
+  { name: 'walking pan (60 px/s for 4 s, then stops)', f: t => ({ dx: t < 4000 ? 0.06 * t : 240, dy: 0, s: 1, b: 0 }),
+    pass: r => r.ms > 4000, rule: 'no capture while panning (after 4 s only)' },
+  { name: 'autofocus hunting (blur fades over 1.8 s)', f: t => ({ dx: 0, dy: 0, s: 1, b: Math.max(0, 7 * (1 - t / 1800)) }),
+    pass: r => r.blur <= 1.5, rule: 'blur <= 1.5 px at capture' },
+  { name: 'moving closer (+8%/s for 3 s)', f: t => ({ dx: 0, dy: 0, s: 1 + 0.08 * Math.min(t, 3000) / 1000, b: 0 }),
+    pass: r => r.ms > 3000, rule: 'no capture while approaching' },
+  { name: 'slow phone (350 ms per detection) + sway', f: t => { const [dx, dy] = sway(t); return { dx, dy, s: 1, b: 0 }; }, latency: 350,
+    pass: r => r.ms < 4500, rule: 'captures within 4.5 s' },
+  { name: 'shaky then settles (35 px swings for 2 s)', f: t => t < 2000 ? { dx: 35 * Math.sin(t / 110), dy: 20 * Math.cos(t / 150), s: 1, b: 0 } : { dx: 0, dy: 0, s: 1, b: 0 },
+    pass: r => r.ms > 2000, rule: 'waits for the shaking to stop' },
+];
+
+const frame = document.getElementById('app'); await new Promise(r => frame.addEventListener('load', r, { once: true }));
+const win = frame.contentWindow, doc = frame.contentDocument, $ = s => doc.querySelector(s);
+for (let i = 0; i < 80 && $('#status').textContent.startsWith('Loading'); i++) await w(500);
+const origPost = win.Worker.prototype.postMessage;
+let latency = 0;
+win.Worker.prototype.postMessage = function (m, t) { // delay detection messages to mimic a slow phone
+  if (m && m.type === 'frame' && latency) setTimeout(() => origPost.call(this, m, t), latency); else origPost.call(this, m, t);
+};
+
+let pass = 0;
+for (const p of PROFILES) {
+  latency = p.latency || 0;
+  const fc = document.createElement('canvas'); fc.width = 1280; fc.height = 720; const g = fc.getContext('2d');
+  let t0 = performance.now();
+  const draw = () => {
+    const { dx, dy, s, b } = p.f(performance.now() - t0);
+    g.save(); g.filter = `blur(${b}px)`; g.fillStyle = '#6b4a2f'; g.fillRect(-20, -20, 1320, 760);
+    g.translate(640 + dx, 360 + dy); g.scale(s, s); g.translate(-640, -360);
+    g.beginPath(); BASE.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); g.fillStyle = '#f4f1ea'; g.fill();
+    g.strokeStyle = '#555'; g.lineWidth = 6; for (let i = 0; i < 9; i++) { const y = 170 + i * 45; g.beginPath(); g.moveTo(360, y); g.lineTo(880, y); g.stroke(); }
+    g.restore();
+  };
+  const iv = setInterval(draw, 50); draw();
+  win.navigator.mediaDevices.getUserMedia = async () => fc.captureStream(20); // fresh tracks per call, like a real camera
+  t0 = performance.now(); $('#camopen').click();
+  while (!$('#camera').hidden && performance.now() - t0 < 14000) await w(40);
+  const ms = Math.round(performance.now() - t0), timedOut = !$('#camera').hidden;
+  const a = p.f(ms - 100), z = p.f(ms + 100), cur = p.f(ms);
+  const speed = Math.hypot(z.dx - a.dx, z.dy - a.dy, (z.s - a.s) * 400) / 0.2 / DIAG * 100;
+  const r = { ms, speed: +speed.toFixed(1), blur: +cur.b.toFixed(1) };
+  const ok = !timedOut && p.pass(r); if (ok) pass++;
+  document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>${p.name}</td><td>${timedOut ? 'never' : ms + ' ms'}</td><td>${r.speed}</td><td>${r.blur}</td><td>${p.rule}</td><td>${ok ? 'pass' : 'FAIL'}</td></tr>`);
+  clearInterval(iv); if ($('#camera').hidden) { await w(2500); $('#new').click(); } else $('#camclose').click(); await w(300);
+}
+document.getElementById('summary').textContent = `Passed ${pass} / ${PROFILES.length}`;
+window.__sim = { pass, total: PROFILES.length };
+</script></body></html>

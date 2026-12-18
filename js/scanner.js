@@ -35,11 +35,12 @@ export class Scanner {
     return (await this.#call({ type: 'load', buf: data.buffer, w: width, h: height, detect }, [data.buffer])).pts;
   }
 
-  /** Detect corners in one camera frame without keeping it. Resolves to [tl,tr,br,bl] or null. */
+  /** Detect corners in one camera frame without keeping it. Resolves to { pts: [tl,tr,br,bl] | null, sharp }. */
   async frame(imageData) {
     await this.ready;
     const { data, width, height } = imageData;
-    return (await this.#call({ type: 'frame', buf: data.buffer, w: width, h: height }, [data.buffer])).pts;
+    const { pts, sharp } = await this.#call({ type: 'frame', buf: data.buffer, w: width, h: height }, [data.buffer]);
+    return { pts, sharp };
   }
 
   /** Warp the loaded photo. Resolves to ImageData. */

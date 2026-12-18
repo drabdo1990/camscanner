@@ -59,7 +59,7 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 ## Limits
 - Pages are saved in this browser's IndexedDB on this device only (never uploaded). Clearing site data or using a private window loses them; the whole list is rewritten on each change, so very long documents get slow.
 - Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
-- Auto-capture needs the corners to stay within about 1.2% of the frame diagonal for 0.8 s (normal hand tremor is fine, moving the camera restarts the hold, and a missed detection or two does not). Turn it off to capture manually. It does not check focus or motion blur.
+- Auto-capture waits for the corners to stay within about 1.2% of the frame diagonal for 0.9 s, seen at least 4 times, moving slowly, with the document in focus (its sharpness has stopped rising; it captures anyway after 2.5 s). Hand tremor is fine, panning or moving closer restarts the hold, and a missed detection or two does not. On slow phones detection drops to a smaller image. Turn auto-capture off to capture manually. Phones that support it get a short vibration on capture.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
 - Offline caching is by the service worker. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
@@ -67,6 +67,8 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests
+`tests/camera.html` simulates a phone camera feeding the real app (hand sway, panning, autofocus hunting, moving closer, a slow device, shaking) and checks that auto-capture waits for each and fires soon after the camera settles. Currently 6 / 6. It uses a synthetic feed, not a real camera.
+
 `tests/detect.html` is a detection benchmark: 13 synthetic scenes at two sizes (low contrast, white on white, clutter, shadows, noise, blur, rotation and perspective, small and large pages) with known corners. A case passes when every corner is within 3% of the image diagonal. Serve the repo and open `/tests/detect.html`; the page reports `passed / total` and draws any failures. Currently 26 / 26.
 
 ## Credits and license

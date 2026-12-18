@@ -131,6 +131,22 @@ function detect(img) {
   } finally { del.forEach(m => m.delete()); }
 }
 
+/** Variance of the Laplacian inside the quad's bounding box: higher means sharper (used to wait for autofocus). */
+function sharpness(img, q) {
+  const xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys)));
+  const x1 = Math.min(img.cols, Math.ceil(Math.max(...xs))), y1 = Math.min(img.rows, Math.ceil(Math.max(...ys)));
+  if (x1 - x0 < 16 || y1 - y0 < 16) return 0;
+  const roi = img.roi(new cv.Rect(x0, y0, x1 - x0, y1 - y0));
+  const gray = new cv.Mat(), lap = new cv.Mat(), mean = new cv.Mat(), std = new cv.Mat();
+  try {
+    cv.cvtColor(roi, gray, cv.COLOR_RGBA2GRAY);
+    cv.Laplacian(gray, lap, cv.CV_32F, 3);
+    cv.meanStdDev(lap, mean, std);
+    return std.data64F[0] ** 2;
+  } finally { roi.delete(); gray.delete(); lap.delete(); mean.delete(); std.delete(); }
+}
+
 /* ---------- warp + filter + rotate ---------- */
 function crop(img, q, filter, rot) {
   const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])));
@@ -163,7 +179,7 @@ onmessage = async ({ data: m }) => {
       postMessage({ id: m.id, pts: m.detect === false ? null : detect(src) });
     } else if (m.type === 'frame') { // live camera frame: detect only, nothing kept
       const f = cv.matFromImageData({ data: new Uint8ClampedArray(m.buf), width: m.w, height: m.h });
-      try { postMessage({ id: m.id, pts: detect(f) }); } finally { f.delete(); }
+      try { const pts = detect(f); postMessage({ id: m.id, pts, sharp: pts ? sharpness(f, pts) : 0 }); } finally { f.delete(); }
     } else if (m.type === 'crop') {
       const r = crop(src, m.pts, m.filter, m.rot);
       postMessage({ id: m.id, ...r }, [r.buf]);
