@@ -225,6 +225,74 @@ function whiten(img) {
   } finally { small.delete(); }
 }
 
+/* ---------- orientation ----------
+   Which way up is the page? Only character-sized dark blobs are used (barcodes, rules and photos are ignored).
+   1. Axis: text lines make the blobs' centers bunch up along one axis (rows if the lines are horizontal), so
+      whichever axis is more "bunched" is the line direction.
+   2. Direction: in Latin script most letters sit on the baseline but many rise above the x-height, so within a
+      text line the bottoms of the blobs are lined up more tightly than the tops. If it is the other way round,
+      the page is upside down. Digits and capitals are symmetric and give no vote; scripts where this does not hold
+      (e.g. Arabic) come out inconclusive, in which case nothing is rotated except to report "sideways". */
+const ORIENT_SIDE = 1800, DIR_T = 0.06, MIN_LETTERS = 400, FLAT_R = 1.5, SIDE_R = 0.72; // line-axis ratio: >= FLAT_R lines are horizontal, <= SIDE_R vertical, in between unsure
+const quant = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1)))]; };
+const iqr = a => quant(a, 0.75) - quant(a, 0.25);
+function bunching(vals, bin) { // coefficient of variation of a histogram of the values
+  const lo = Math.min(...vals), n = Math.ceil((Math.max(...vals) - lo) / bin) + 1, h = new Float64Array(n);
+  for (const v of vals) h[Math.floor((v - lo) / bin)]++;
+  const mean = vals.length / n; let ss = 0; for (const c of h) ss += (c - mean) ** 2;
+  return Math.sqrt(ss / n) / mean;
+}
+/** blobs: [cx, cy, w, h] with text lines horizontal. Per text line, the blob tops are compared with the blob bottoms:
+    positive = upright (baseline tight), negative = upside down. Also returns the share of lines voting the same way. */
+function uprightScore(blobs, mh) {
+  const b = [...blobs].sort((p, q) => p[1] - q[1]), lines = []; let cur = [b[0]], mean = b[0][1];
+  for (let i = 1; i < b.length; i++) {
+    if (b[i][1] - mean > 0.7 * mh) { lines.push(cur); cur = []; }
+    cur.push(b[i]); mean = cur.reduce((s, p) => s + p[1], 0) / cur.length;
+  }
+  lines.push(cur);
+  let sum = 0, n = 0, up = 0;
+  for (const l of lines) {
+    if (l.length < 6) continue;
+    const v = (iqr(l.map(p => p[1] - p[3] / 2)) - iqr(l.map(p => p[1] + p[3] / 2))) / mh;
+    sum += v; n++; if (v > 0) up++;
+  }
+  return n >= 3 ? { score: sum / n, agree: Math.max(up, n - up) / n } : { score: 0, agree: 0 };
+}
+
+/** How many 90-degree clockwise turns make the page upright. Resolves { rot: 0..3 | null, sideways, score }. */
+function orient(img, q) {
+  const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2]))), h = Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2])));
+  const s = Math.min(1, ORIENT_SIDE / Math.max(w, h)), W = Math.max(8, Math.round(w * s)), H = Math.max(8, Math.round(h * s));
+  const from = cv.matFromArray(4, 1, cv.CV_32FC2, q.flat()), to = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, W, 0, W, H, 0, H]);
+  const M = cv.getPerspectiveTransform(from, to), dst = new cv.Mat(), gray = new cv.Mat(), norm = new cv.Mat();
+  const labels = new cv.Mat(), stats = new cv.Mat(), cents = new cv.Mat(); let bg = null;
+  try {
+    cv.warpPerspective(img, dst, M, new cv.Size(W, H), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
+    cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
+    bg = paperMap(gray);
+    cv.divide(gray, bg, norm, 255 / PAPER_WHITE, -1);
+    cv.GaussianBlur(norm, norm, new cv.Size(3, 3), 0);
+    cv.threshold(norm, norm, BW_T, 255, cv.THRESH_BINARY_INV);
+    const n = cv.connectedComponentsWithStats(norm, labels, stats, cents, 8), st = stats.data32S, blobs = [];
+    for (let i = 1; i < n; i++) {
+      const bw = st[i * 5 + 2], bh = st[i * 5 + 3], area = st[i * 5 + 4], r = bw / bh;
+      if (area >= 5 && bh >= 3 && r >= 0.12 && r <= 8 && Math.max(bw, bh) < 0.1 * Math.max(W, H)) blobs.push([st[i * 5] + bw / 2, st[i * 5 + 1] + bh / 2, bw, bh]);
+    }
+    if (blobs.length < 30) return { rot: null, sideways: false, score: 0 };
+    const mh = quant(blobs.map(b => b[3]), 0.5), bin = Math.max(2, mh / 2);
+    const ratio = bunching(blobs.map(b => b[1]), bin) / bunching(blobs.map(b => b[0]), bin);
+    if (ratio > SIDE_R && ratio < FLAT_R) return { rot: null, sideways: false, score: 0, ratio }; // no clear line direction
+    const sideways = ratio <= SIDE_R;
+    const set = sideways ? blobs.map(([cx, cy, bw, bh]) => [H - cy, cx, bh, bw]) : blobs; // rotate 90 CW so the lines are horizontal
+    const asp = quant(set.map(b => b[2] / b[3]), 0.5); // letter shape, measured with the lines horizontal
+    const { score, agree } = uprightScore(set, sideways ? quant(set.map(b => b[3]), 0.5) : mh);
+    const letters = asp <= 1.05 && blobs.length >= MIN_LETTERS && agree >= 0.75; // little text, or joined-up scripts (e.g. Arabic) that give fake votes: no direction call
+    if (!letters || Math.abs(score) < DIR_T) return { rot: sideways ? null : 0, sideways, score, ratio, asp, n: blobs.length };
+    return { rot: (sideways ? 1 : 0) + (score > 0 ? 0 : 2), sideways, score, ratio, asp, n: blobs.length };
+  } finally { from.delete(); to.delete(); M.delete(); dst.delete(); gray.delete(); norm.delete(); labels.delete(); stats.delete(); cents.delete(); if (bg) bg.delete(); }
+}
+
 /* ---------- warp + filter + rotate ---------- */
 function crop(img, q, filter, rot) {
   const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])));
@@ -254,6 +322,8 @@ onmessage = async ({ data: m }) => {
     } else if (m.type === 'frame') { // live camera frame: detect only, nothing kept
       const f = cv.matFromImageData({ data: new Uint8ClampedArray(m.buf), width: m.w, height: m.h });
       try { const pts = detect(f); postMessage({ id: m.id, pts, sharp: pts ? sharpness(f, pts) : 0 }); } finally { f.delete(); }
+    } else if (m.type === 'orient') {
+      postMessage({ id: m.id, ...orient(src, m.pts) });
     } else if (m.type === 'crop') {
       const r = crop(src, m.pts, m.filter, m.rot);
       postMessage({ id: m.id, ...r }, [r.buf]);

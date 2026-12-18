@@ -83,6 +83,9 @@ async function load(source, corners = null) {
                           : await scanner.load(img);
     editor.setImage(srcCanvas, found || [[0, 0], [srcCanvas.width, 0], [srcCanvas.width, srcCanvas.height], [0, srcCanvas.height]]);
     status(corners ? 'Cropped to the document. Not right? Adjust the corners.' : found ? 'Document found. Adjust the corners if needed.' : 'No document found. Drag the corners into place.');
+    const o = await scanner.orient(editor.points).catch(() => null); // text page turned the wrong way? (Latin script; unsure = leave it)
+    if (o && o.rot) { rot = o.rot; status('Turned the page upright. Wrong way? Use Rotate left or right.'); }
+    else if (o && o.sideways) status('The page looks sideways. Use Rotate left or right.');
     await recrop();
     return true;
   } catch (e) { fail(e); busy(false); status('Something went wrong.'); return false; }

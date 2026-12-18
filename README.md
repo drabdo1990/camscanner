@@ -10,6 +10,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - **Live preview** of the straightened result while you adjust
 - **Looks:** original, color, gray, black & white; rotate left/right. Color, gray and black & white first flatten the lighting (shadows and uneven light disappear, paper turns white, the yellow cast is removed from color scans), then darken the ink; very dim photos are lightly de-noised first
 - **Multi-page documents:** add pages, reorder or remove them, export one PDF. Pages are saved on your device (IndexedDB) and restored when you reopen the page
+- **Automatic rotation:** a photo or camera scan of a Latin-script text page that is sideways or upside down is turned upright (Rotate left/right still fixes it by hand). It only acts when it is confident; otherwise it leaves the page and, if it can tell the lines run sideways, says so
 - **Export:** PDF, PNG or JPG
 - **Input:** choose a photo, take one with the camera, or drag-and-drop / paste an image
 - **Installable PWA:** install it from the browser (an Install app button appears when supported; on iOS use Share, then Add to Home Screen). Works fully offline once loaded
@@ -65,10 +66,13 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 - Offline caching is by the service worker. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
 - **Shared origin:** on `github.io/<user>` every project shares one Cache Storage. `sw.js` only deletes caches starting with `camscanner-`. Another project's service worker that deletes every cache it does not recognise will also delete this app's offline cache; the app then re-downloads what it needs (about 11 MB for OpenCV) on the next online visit.
 - The lighting flattening assumes mostly paper. Large mid-tone photos or colored blocks on a page can wash out; use Original for those. Faint pencil or very pale ink can drop out in black & white.
+- Automatic rotation needs roughly 400+ letters of Latin text. Arabic and other joined-up scripts, short notes, forms and mostly-digit pages are not turned (it may still say the page looks sideways). It measures the line axis with character-sized blobs, so a page that is mostly photo or barcode is skipped.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests
 `tests/camera.html` simulates a phone camera feeding the real app (hand sway, panning, autofocus hunting, moving closer, a slow device, shaking) and checks that auto-capture waits for each and fires soon after the camera settles. Currently 6 / 6. It uses a synthetic feed, not a real camera.
+
+`tests/orient.html` rotates text pages (four Latin fonts, a barcode label, a table, Arabic) by 0/90/180/270 degrees and checks the turn the app reports: it must be right or unsure, never wrong. Currently 20 right, 4 unsure (a table, and monospace text at one angle), 0 wrong out of 24 (Arabic is informational and comes out unsure).
 
 `tests/filters.html` runs the looks on five synthetic phone-style photos of a text page (even light with a yellow cast, strong gradient, hard shadow, dim and noisy, corner shadow) against a known ink mask and checks paper whiteness and evenness, ink darkness, and for black & white how much ink is kept versus how much paper turns black. Currently 20 / 20 (the unprocessed original passes only its own trivial check). It is synthetic, not real photos.
 

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Orientation benchmark</title>
+<style>body{font:14px system-ui;margin:16px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:left}.ok{background:#d9f7d9}.bad{background:#fbd5d5}.info{background:#fff3c4}</style></head>
+<body>
+<h1>Orientation benchmark</h1>
+<p>Text pages (several fonts, a page with a barcode block, a table) are rotated by 0, 90, 180 and 270 degrees. The app must report how many clockwise quarter turns make them upright, or be unsure; it must never turn a correctly oriented page. Arabic pages are informational (the heuristic is for Latin script). Serve the repo root and open <code>/tests/orient.html</code>.</p>
+<p id="summary">Running…</p><table id="t"><tr><th>page</th><th>shown rotated</th><th>expected turns</th><th>got</th><th>score / line-axis ratio</th><th></th></tr></table>
+<script type="module">
+import { Scanner } from '../js/scanner.js';
+const W = 1000, H = 1300;
+const scanner = new Scanner(); await scanner.ready;
+const WORDS = 'the quick brown fox jumps over a lazy dog while packing my box with five dozen liquor jugs and quietly paying the total amount due by Friday for all items listed below'.split(' ');
+function rng(s) { return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+
+function page(kind) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rng(7);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#151515'; g.textBaseline = 'alphabetic';
+  const para = (font, size, x, y0, lines, maxW) => { g.font = size + 'px ' + font; for (let i = 0; i < lines; i++) { let l = ''; while (g.measureText(l).width < maxW) l += WORDS[Math.floor(r() * WORDS.length)] + ' '; g.fillText(l, x, y0 + i * size * 1.45); } };
+  if (kind.startsWith('font:')) { const f = kind.slice(5); g.font = 'bold 40px ' + f; g.fillText('Quarterly Report Summary', 80, 110); para(f, f === 'Courier New' ? 22 : 26, 80, 190, 26, 820); }
+  if (kind === 'barcode') {
+    g.font = 'bold 36px Arial'; g.fillText('Shipping Label', 80, 110); para('Arial', 24, 80, 190, 9, 820);
+    for (let x = 80; x < 900; x += 3 + Math.floor(r() * 6)) g.fillRect(x, 520, 2 + Math.floor(r() * 4), 220);
+    g.font = '26px Arial'; g.fillText('ABSPBC1149328348', 300, 780); para('Arial', 24, 80, 860, 8, 820);
+  }
+  if (kind === 'table') {
+    g.font = 'bold 34px Arial'; g.fillText('Invoice 2041', 80, 110); g.font = '22px Arial';
+    for (let i = 0; i < 24; i++) { const y = 200 + i * 44; g.fillRect(80, y + 12, 840, 2); g.fillText('Item ' + (i + 1) + '  ' + WORDS[i] + ' ' + WORDS[i + 3] + '  qty ' + (i % 6 + 1), 90, y); g.fillText((9.5 + i * 3.25).toFixed(2), 800, y); }
+  }
+  if (kind === 'arabic') { g.direction = 'rtl'; g.textAlign = 'right'; g.font = '30px Arial'; for (let i = 0; i < 20; i++) g.fillText('مرحبا بكم في هذا المستند الذي يحتوي على نص عربي طويل للاختبار رقم ' + i, 920, 160 + i * 52); }
+  return c;
+}
+function rotated(src, deg) { // content turned `deg` degrees clockwise
+  const sw = deg % 180 ? H : W, sh = deg % 180 ? W : H, c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const g = c.getContext('2d'); g.translate(sw / 2, sh / 2); g.rotate(deg * Math.PI / 180); g.drawImage(src, -W / 2, -H / 2);
+  // a little photographic imperfection
+  const im = g.getImageData(0, 0, sw, sh), d = im.data; for (let i = 0; i < d.length; i += 4) { const k = 0.82 + 0.18 * ((i / 4 % sw) / sw); d[i] *= k; d[i + 1] *= k * 0.97; d[i + 2] *= k * 0.9; }
+  g.putImageData(im, 0, 0); return c;
+}
+const KINDS = ['font:Arial', 'font:Georgia', 'font:Courier New', 'font:Times New Roman', 'barcode', 'table', 'arabic'];
+let pass = 0, total = 0, wrongTurn = 0, right = 0, unsureN = 0;
+for (const kind of KINDS) {
+  const src = page(kind);
+  for (const deg of [0, 90, 180, 270]) {
+    const c = rotated(src, deg), id = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    await scanner.load(id, false);
+    const o = await scanner.orient([[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]]);
+    const want = (4 - deg / 90) % 4, info = kind === 'arabic';
+    const rightHere = o.rot === want, unsure = o.rot === null || (o.rot === 0 && !o.sideways && want !== 0 && false);
+    const wrong = o.rot !== null && o.rot !== want;
+    const ok = info ? true : !wrong; if (!info && o.rot === null) unsureN++;
+    if (!info) { total++; if (ok) pass++; if (wrong) wrongTurn++; if (o.rot === want) right++; }
+    document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${info ? 'info' : ok ? 'ok' : 'bad'}"><td>${kind}</td><td>${deg}°</td><td>${want}</td><td>${o.rot === null ? 'unsure' : o.rot}${o.sideways ? ' (sideways)' : ''}</td><td>${o.score.toFixed(2)} / ${(o.ratio||0).toFixed(2)} / asp ${(o.asp||0).toFixed(2)} n${o.n||0}</td><td>${info ? 'info' : ok ? 'pass' : 'FAIL'}</td></tr>`);
+  }
+}
+document.getElementById('summary').textContent = `Right ${right} / ${total}, unsure ${total - right - wrongTurn}, wrong ${wrongTurn} → ${wrongTurn === 0 && right >= 20 ? 'PASS' : 'FAIL'}`;
+window.__o = { right, total, wrongTurn };
+</script></body></html>

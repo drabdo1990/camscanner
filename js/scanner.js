@@ -43,6 +43,11 @@ export class Scanner {
     return { pts, sharp };
   }
 
+  /** Which way up is the page inside these corners? Resolves { rot: 0..3 clockwise quarter turns | null if unsure, sideways, score }. */
+  async orient(pts) {
+    return this.#call({ type: 'orient', pts });
+  }
+
   /** Warp the loaded photo. Resolves to ImageData. */
   async crop(pts, filter, rot) {
     const r = await this.#call({ type: 'crop', pts, filter, rot });
