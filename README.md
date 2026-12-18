@@ -1,34 +1,53 @@
 # camscanner
 
-Browser document scanner. Open a photo, let it find the page, fine-tune the corners, get a flat scan. Everything runs locally in your browser; nothing is uploaded.
+Browser document scanner. Open a photo, let it find the page, fine-tune the corners, and get a flat, clean scan, as a single image or a multi-page PDF. Everything runs locally in your browser; nothing is uploaded.
 
 **Live:** https://drabdo1990.github.io/camscanner/
 
 ## Features
-- Automatic edge detection (OpenCV.js) with draggable corners, a magnifier, and keyboard control (arrow keys, Shift for bigger steps)
-- Live result preview while you adjust
-- Looks: color, gray, black & white; rotate left/right
-- Multi-page documents: "Add page & scan next", reorder or remove pages, one PDF for all pages (PNG/JPG export the current scan)
-- Export PDF, PNG or JPG
-- Choose photo, camera capture, drag-and-drop or paste
-- Light, dark and system themes; keyboard and screen-reader friendly; respects reduced motion
+- **Automatic edge detection** (OpenCV.js) with draggable corners and a magnifier for precise placement
+- **Live preview** of the straightened result while you adjust
+- **Looks:** color, gray, black & white; rotate left/right
+- **Multi-page documents:** add pages, reorder or remove them, export one PDF
+- **Export:** PDF, PNG or JPG
+- **Input:** choose a photo, take one with the camera, or drag-and-drop / paste an image
+- **Themes:** light, dark, or system (follows your OS); choice is remembered
+- **Accessible:** keyboard-operable corner handles, screen-reader labels, visible focus, reduced-motion support
 
-## Run
+## How to use
+1. Choose or take a photo (or click **Try a sample**).
+2. Check the outline. Drag a corner, or focus it and use the arrow keys (hold Shift for bigger steps). **Auto-detect** re-runs detection; **Whole photo** selects everything.
+3. Pick a look and rotation in the result panel.
+4. For more pages, click **Add page & scan next** and repeat. Use the arrows and trash buttons in the page strip to reorder or remove pages.
+5. Download as PDF, PNG or JPG.
+
+The PDF button in the result panel exports every added page plus the scan on screen. PNG and JPG export only the scan on screen.
+
+## Run locally
+No build step and no dependencies to install. Serve the folder over HTTP, because the scanner runs in a separate worker file:
+
     python -m http.server 8766 --bind 127.0.0.1
-Open http://127.0.0.1:8766/ (a server is needed because the worker is a separate file). No build step.
 
-## Layout
+Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will not work.
+
+## Project layout
 | File | Role |
 |---|---|
 | `index.html`, `css/styles.css` | Markup and design tokens (light/dark) |
-| `js/app.js` | Wiring: inputs, theme, live preview, export |
+| `js/app.js` | Wiring: inputs, theme, live preview, pages, export |
 | `js/editor.js` | Corner editor: canvas, outline, handles, magnifier |
 | `js/scanner.js` | Promise API over the worker |
-| `js/worker.js` | OpenCV: detection, perspective warp, filters, rotate (frees every Mat) |
-| `js/pdf.js` | Dependency-free single-page PDF writer |
-| `opencv.js` | OpenCV.js 4.x (Apache-2.0), bundled for offline use |
+| `js/worker.js` | OpenCV work: detection, perspective warp, filters, rotate (frees every `Mat`) |
+| `js/pdf.js` | Dependency-free multi-page PDF writer (one JPEG per page) |
+| `opencv.js` | OpenCV.js 4.x (Apache-2.0), bundled so the app works offline |
 
+## Limits
+- Pages live in memory only. Reloading the page discards them.
+- Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
+- Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
+- Needs a modern browser with Web Workers and `createImageBitmap`.
+
+## Credits and license
 Detection approach ported from [mayuce/AndroidDocumentScanner](https://github.com/mayuce/AndroidDocumentScanner) (MIT).
 
-## License
-MIT (see LICENSE). `opencv.js` is Apache-2.0.
+MIT (see `LICENSE`). `opencv.js` is Apache-2.0.
