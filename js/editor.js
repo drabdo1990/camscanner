@@ -3,7 +3,7 @@
 const MAG = 120, ZOOM = 4;
 // Dragging is relative to where the finger first touched (the corner never jumps), and slow drags move the
 // corner only a fraction of the finger's distance, so a corner can be placed precisely under a big fingertip.
-const GAIN_MIN = 0.3, SLOW = 60, FAST = 400; // CSS px/s (a phone screen is ~2.8 device px per CSS px): at or below SLOW the gain is GAIN_MIN, at or above FAST it is 1
+const GAIN_MIN = 0.3, SLOW = 60, FAST = 300; // CSS px/s (a phone screen is ~2.8 device px per CSS px): at or below SLOW the gain is GAIN_MIN, at or above FAST it is 1
 const gainFor = v => Math.min(1, Math.max(GAIN_MIN, GAIN_MIN + (v - SLOW) / (FAST - SLOW) * (1 - GAIN_MIN)));
 
 export class Editor {
@@ -25,7 +25,7 @@ export class Editor {
       h.addEventListener('pointermove', e => {
         if (this.#drag !== i) return;
         const l = this.#last, dt = Math.max(e.timeStamp - l.t, 8), dx = e.clientX - l.x, dy = e.clientY - l.y;
-        this.#speed = 0.7 * this.#speed + 0.3 * Math.hypot(dx, dy) / dt * 1000; // smoothed px/s
+        this.#speed = 0.5 * this.#speed + 0.5 * Math.hypot(dx, dy) / dt * 1000; // smoothed px/s
         this.#last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
         const g = gainFor(this.#speed) / this.#scale;
         this.#set(i, this.#pts[i][0] + dx * g, this.#pts[i][1] + dy * g);
