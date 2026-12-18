@@ -25,12 +25,21 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 
 The PDF button in the result panel exports every added page plus the scan on screen. PNG and JPG export only the scan on screen.
 
+## Install as an app
+- **Chrome / Edge / Android:** use the **Install app** button in the header (it appears when the browser allows it) or the browser's install option.
+- **iOS Safari:** Share, then **Add to Home Screen**.
+
+After the first online visit the app and the OpenCV engine are cached, so it opens and scans with no network. Saved pages stay on the device.
+
 ## Run locally
 No build step and no dependencies to install. Serve the folder over HTTP, because the scanner runs in a separate worker file:
 
     python -m http.server 8766 --bind 127.0.0.1
 
-Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will not work.
+Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will not work. The camera works on `localhost`/`127.0.0.1` and on HTTPS, not on plain HTTP over a network address.
+
+## Deploy
+It is a static site: GitHub Pages serves the `main` branch from the repo root, and any static host works. All paths are relative, so it also works from a sub-folder such as `/camscanner/`.
 
 ## Project layout
 | File | Role |
@@ -53,7 +62,8 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 - Auto-capture needs the corners to stay within about 1.2% of the frame diagonal for 0.8 s (normal hand tremor is fine, moving the camera restarts the hold, and a missed detection or two does not). Turn it off to capture manually. It does not check focus or motion blur.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
-- Offline caching is by the service worker: after the first online visit everything works without a network. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
+- Offline caching is by the service worker. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
+- **Shared origin:** on `github.io/<user>` every project shares one Cache Storage. `sw.js` only deletes caches starting with `camscanner-`. Another project's service worker that deletes every cache it does not recognise will also delete this app's offline cache; the app then re-downloads what it needs (about 11 MB for OpenCV) on the next online visit.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests
