@@ -153,7 +153,7 @@ function sharpness(img, q) {
    smoothed), and each pixel is divided by it, so the paper comes out evenly white and the ink keeps its contrast.
    The estimate is floored at BG_FLOOR of the page's typical brightness so big dark areas (photos, black blocks)
    stay dark instead of being washed to white. */
-const DIM = 160, BG_FLOOR = 0.4, PAPER_WHITE = 0.95, INK_GAMMA = 1.3, BW_T = 205;
+const DIM = 160, BG_FLOOR = 0.4, PAPER_WHITE = 0.95, INK_GAMMA = 1.3, BW_T = 185;
 const odd = n => (Math.max(3, Math.round(n)) | 1);
 
 /** Paper brightness map (CV_8UC1, full size) for a gray image. Caller frees it. */

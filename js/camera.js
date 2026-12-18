@@ -48,7 +48,7 @@ export class Camera {
   async start() {
     this.#stream = await navigator.mediaDevices.getUserMedia({
       video: {
-        facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
+        facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 },
         advanced: [{ focusMode: 'continuous' }], // best effort: keeps autofocus tracking on phones that support it
       },
       audio: false,
