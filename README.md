@@ -12,6 +12,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - **Multi-page documents:** add pages, reorder or remove them, export one PDF. Pages are saved on your device (IndexedDB) and restored when you reopen the page
 - **Export:** PDF, PNG or JPG
 - **Input:** choose a photo, take one with the camera, or drag-and-drop / paste an image
+- **Installable PWA:** install it from the browser (an Install app button appears when supported; on iOS use Share, then Add to Home Screen). Works fully offline once loaded
 - **Themes:** light, dark, or system (follows your OS); choice is remembered
 - **Accessible:** keyboard-operable corner handles, screen-reader labels, visible focus, reduced-motion support
 
@@ -42,6 +43,8 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 | `js/worker.js` | OpenCV work: detection (several edge maps, each candidate scored by area and edge support on all four sides), perspective warp, filters, rotate. Frees every `Mat` |
 | `js/store.js` | Saves and restores the page list (IndexedDB) |
 | `js/pdf.js` | Dependency-free multi-page PDF writer (one JPEG per page) |
+| `manifest.webmanifest`, `icons/` | Web app manifest and icons (any + maskable) |
+| `sw.js` | Service worker: caches the app and OpenCV for offline use; network first, cache fallback |
 | `opencv.js` | OpenCV.js 4.x (Apache-2.0), bundled so the app works offline |
 
 ## Limits
@@ -50,6 +53,7 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 - Auto-capture needs the corners to stay within about 1.2% of the frame diagonal for 0.8 s (normal hand tremor is fine, moving the camera restarts the hold, and a missed detection or two does not). Turn it off to capture manually. It does not check focus or motion blur.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
+- Offline caching is by the service worker: after the first online visit everything works without a network. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests

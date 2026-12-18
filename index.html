@@ -6,6 +6,13 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Scan documents from photos in your browser. Private: nothing is uploaded.">
 <title>Scanner — photo to flat document</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4338ca">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scanner">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -31,12 +38,15 @@
 
 <header class="top">
   <div class="brand"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg><span>Scanner</span></div>
+  <div class="tools">
+  <button id="install" class="btn" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Install app</button>
   <fieldset class="theme" id="theme">
     <legend class="sr">Colour theme</legend>
     <label title="Light"><input type="radio" name="theme" value="light"><span><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><b class="sr">Light</b></span></label>
     <label title="Dark"><input type="radio" name="theme" value="dark"><span><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg><b class="sr">Dark</b></span></label>
     <label title="System"><input type="radio" name="theme" value="system"><span><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><b class="sr">System</b></span></label>
   </fieldset>
+  </div>
 </header>
 
 <main id="main">

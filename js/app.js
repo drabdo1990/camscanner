@@ -222,3 +222,17 @@ function makeSample() {
 
 /* ---------- engine readiness ---------- */
 scanner.ready.then(() => { if (!pages.length) status('Ready.'); }).catch(e => { fail(e); status('Scanner engine failed to load.'); });
+
+/* ---------- PWA: offline cache + install button ---------- */
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable:', e)));
+}
+let installEvent = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
+addEventListener('appinstalled', () => { installEvent = null; $('#install').hidden = true; status('Installed.'); });
+$('#install').onclick = async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice;
+  installEvent = null; $('#install').hidden = true;
+};
