@@ -8,7 +8,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - **Live camera scanning:** the camera view outlines the document as it finds it and captures only that area, automatically once the page is held steady (or with the Capture button). The result is cropped and straightened to the document; the rest of the frame is ignored. A progress bar shows the hold, and "Keep scanning" adds each page and reopens the camera for the next one
 - **Automatic edge detection** (OpenCV.js) with draggable corners and a 4x magnifier. Dragging is relative to where you touch (the corner never jumps) and slow drags move the corner only about a third of the finger's distance, so fine placement is easy; drag faster to cover distance. Swiping on the photo scrolls the page (only the corner dots capture touch). If you drag corners so the outline crosses itself it turns red and the preview keeps the last good crop
 - **Live preview** of the straightened result while you adjust
-- **Looks:** color, gray, black & white; rotate left/right
+- **Looks:** original, color, gray, black & white; rotate left/right. Color, gray and black & white first flatten the lighting (shadows and uneven light disappear, paper turns white, the yellow cast is removed from color scans), then darken the ink; very dim photos are lightly de-noised first
 - **Multi-page documents:** add pages, reorder or remove them, export one PDF. Pages are saved on your device (IndexedDB) and restored when you reopen the page
 - **Export:** PDF, PNG or JPG
 - **Input:** choose a photo, take one with the camera, or drag-and-drop / paste an image
@@ -64,10 +64,13 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 - Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
 - Offline caching is by the service worker. When you ship a change, bump `CACHE` in `sw.js` only if you add or remove files (edited files refresh on their own).
 - **Shared origin:** on `github.io/<user>` every project shares one Cache Storage. `sw.js` only deletes caches starting with `camscanner-`. Another project's service worker that deletes every cache it does not recognise will also delete this app's offline cache; the app then re-downloads what it needs (about 11 MB for OpenCV) on the next online visit.
+- The lighting flattening assumes mostly paper. Large mid-tone photos or colored blocks on a page can wash out; use Original for those. Faint pencil or very pale ink can drop out in black & white.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 
 ## Tests
 `tests/camera.html` simulates a phone camera feeding the real app (hand sway, panning, autofocus hunting, moving closer, a slow device, shaking) and checks that auto-capture waits for each and fires soon after the camera settles. Currently 6 / 6. It uses a synthetic feed, not a real camera.
+
+`tests/filters.html` runs the looks on five synthetic phone-style photos of a text page (even light with a yellow cast, strong gradient, hard shadow, dim and noisy, corner shadow) against a known ink mask and checks paper whiteness and evenness, ink darkness, and for black & white how much ink is kept versus how much paper turns black. Currently 20 / 20 (the unprocessed original passes only its own trivial check). It is synthetic, not real photos.
 
 `tests/detect.html` is a detection benchmark: 13 synthetic scenes at two sizes (low contrast, white on white, clutter, shadows, noise, blur, rotation and perspective, small and large pages) with known corners. A case passes when every corner is within 3% of the image diagonal. Serve the repo and open `/tests/detect.html`; the page reports `passed / total` and draws any failures. Currently 26 / 26.
 

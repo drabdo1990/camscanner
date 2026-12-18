@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Filter benchmark</title>
+<style>body{font:14px system-ui;margin:16px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:left}.ok{background:#d9f7d9}.bad{background:#fbd5d5}canvas{max-width:260px;margin:4px;border:1px solid #999}</style></head>
+<body>
+<h1>Filter benchmark</h1>
+<p>Synthetic phone-style photos of a text page (uneven light, a shadow, yellow cast, noise, slight blur) with a known ink mask. For each look we measure how white and even the paper is, how dark the ink is, and (black &amp; white) how much ink is kept versus how much paper turns black. Serve the repo root and open <code>/tests/filters.html</code>.</p>
+<p id="summary">Running…</p><table id="t"><tr><th>scene</th><th>look</th><th>paper mean</th><th>paper spread</th><th>ink mean</th><th>ink kept</th><th>paper → black</th><th></th></tr></table><div id="pics"></div>
+<script type="module">
+import { Scanner } from '../js/scanner.js';
+const W = 1200, H = 900;
+const scanner = new Scanner(); await scanner.ready;
+
+function rng(seed) { let s = seed; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r()); }
+
+// ground truth: black text on white, plus its mask
+function page() {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.textBaseline = 'top';
+  g.font = 'bold 64px Arial'; g.fillText('Invoice 2041', 70, 60);
+  g.font = '26px Arial';
+  const lines = ['Thank you for your order. Items are listed below with', 'quantities and prices. Payment is due within 30 days.', 'Questions? Contact support at the address on the back.'];
+  lines.forEach((l, i) => g.fillText(l, 70, 170 + i * 44));
+  g.font = '19px Arial';
+  for (let i = 0; i < 14; i++) g.fillText('Item ' + (i + 1) + '   Widget type ' + String.fromCharCode(65 + i) + '   qty ' + (i % 5 + 1) + '   price ' + (9.5 + i * 3.25).toFixed(2), 70, 350 + i * 34);
+  g.fillRect(70, 330, 1060, 3); g.fillRect(70, 830, 1060, 3);
+  return c;
+}
+const truth = page(), td = truth.getContext('2d').getImageData(0, 0, W, H).data;
+const ink = new Uint8Array(W * H), paper = new Uint8Array(W * H);
+for (let i = 0; i < W * H; i++) ink[i] = td[i * 4] < 128 ? 1 : 0;
+// paper = at least 6 px away from any ink (box dilation)
+{ const near = new Uint8Array(W * H), R = 6;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ink[y * W + x]) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W) near[yy * W + xx] = 1; }
+  for (let i = 0; i < W * H; i++) paper[i] = near[i] ? 0 : 1; }
+
+// photo: the page seen under uneven light
+function photo(o) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.filter = 'blur(' + o.blur + 'px)'; g.drawImage(truth, 0, 0); g.filter = 'none';
+  const im = g.getImageData(0, 0, W, H), d = im.data, r = rng(o.seed);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let L = o.base + o.slope * (x / W) + o.vslope * (y / H);                      // gradient light
+    const sd = (x * o.sx + y * o.sy - o.sc);                                        // soft shadow edge
+    if (o.shadow) L *= 1 - o.shadow / (1 + Math.exp(sd / o.soft));
+    const n = gauss(r) * o.noise, k = (y * W + x) * 4;
+    for (let ch = 0; ch < 3; ch++) d[k + ch] = Math.max(0, Math.min(255, d[k + ch] * L * o.cast[ch] + n));
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+const SCENES = [
+  { name: 'even light, yellow cast', seed: 1, blur: 0.8, base: 0.9, slope: 0, vslope: 0, shadow: 0, noise: 3, cast: [1, 0.94, 0.78] },
+  { name: 'strong left-right gradient', seed: 2, blur: 0.8, base: 0.45, slope: 0.5, vslope: 0, shadow: 0, noise: 4, cast: [1, 0.96, 0.88] },
+  { name: 'hard-ish shadow across page', seed: 3, blur: 0.8, base: 0.95, slope: -0.1, vslope: 0, shadow: 0.55, soft: 25, sx: 0.8, sy: 0.6, sc: 800, noise: 4, cast: [1, 0.95, 0.85] },
+  { name: 'dim indoor light, noisy', seed: 4, blur: 1.2, base: 0.5, slope: 0.1, vslope: 0.15, shadow: 0, noise: 9, cast: [1, 0.9, 0.7] },
+  { name: 'bright with corner shadow', seed: 5, blur: 0.6, base: 1.0, slope: 0, vslope: 0, shadow: 0.4, soft: 60, sx: 1, sy: 1, sc: 300, noise: 3, cast: [0.95, 1, 1] },
+];
+const full = [[0, 0], [W, 0], [W, H], [0, H]];
+const LOOKS = ['original', 'color', 'gray', 'bw'];
+// what each look must achieve
+const PASS = {
+  original: () => true,
+  color: m => m.mean > 232 && m.spread < 9 && m.ink < 120,
+  gray: m => m.mean > 232 && m.spread < 9 && m.ink < 120,
+  bw: m => m.kept > 0.85 && m.black < 0.02,
+};
+
+let pass = 0, total = 0;
+for (const s of SCENES) {
+  const pc = photo(s); const id = pc.getContext('2d').getImageData(0, 0, W, H);
+  await scanner.load(id, false);
+  for (const look of LOOKS) {
+    const out = await scanner.crop(full, look, 0), d = out.data;
+    let n = 0, sum = 0, sum2 = 0, ik = 0, isum = 0, kept = 0, black = 0;
+    for (let i = 0; i < W * H; i++) {
+      const v = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+      if (paper[i]) { n++; sum += v; sum2 += v * v; if (v < 128) black++; }
+      if (ink[i]) { ik++; isum += v; if (v < 128) kept++; }
+    }
+    const mean = sum / n, m = { mean, spread: Math.sqrt(sum2 / n - mean * mean), ink: isum / ik, kept: kept / ik, black: black / n };
+    const ok = PASS[look](m); total++; if (ok) pass++;
+    document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>${s.name}</td><td>${look}</td><td>${m.mean.toFixed(0)}</td><td>${m.spread.toFixed(1)}</td><td>${m.ink.toFixed(0)}</td><td>${(m.kept * 100).toFixed(0)}%</td><td>${(m.black * 100).toFixed(1)}%</td><td>${ok ? 'pass' : 'FAIL'}</td></tr>`);
+    if (look === 'original' || look === 'color' || look === 'bw') { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(out, 0, 0); cv.title = s.name + ' / ' + look; document.getElementById('pics').append(cv); }
+  }
+}
+document.getElementById('summary').textContent = `Passed ${pass} / ${total}`;
+window.__f = { pass, total };
+</script></body></html>

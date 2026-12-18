@@ -147,6 +147,84 @@ function sharpness(img, q) {
   } finally { roi.delete(); gray.delete(); lap.delete(); mean.delete(); std.delete(); }
 }
 
+/* ---------- looks ----------
+   Phone photos have uneven light, shadows and a color cast. Every look first "flattens" the lighting:
+   the paper brightness is estimated on a small copy (a large morphological close erases the ink, then it is
+   smoothed), and each pixel is divided by it, so the paper comes out evenly white and the ink keeps its contrast.
+   The estimate is floored at BG_FLOOR of the page's typical brightness so big dark areas (photos, black blocks)
+   stay dark instead of being washed to white. */
+const DIM = 160, BG_FLOOR = 0.4, PAPER_WHITE = 0.95, INK_GAMMA = 1.3, BW_T = 205;
+const odd = n => (Math.max(3, Math.round(n)) | 1);
+
+/** Paper brightness map (CV_8UC1, full size) for a gray image. Caller frees it. */
+function paperMap(gray) {
+  const k = 256 / Math.max(gray.cols, gray.rows), small = new cv.Mat(), bg = new cv.Mat();
+  cv.resize(gray, small, new cv.Size(Math.max(8, Math.round(gray.cols * k)), Math.max(8, Math.round(gray.rows * k))), 0, 0, cv.INTER_AREA);
+  const ks = odd(Math.max(small.cols, small.rows) / 8), el = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(ks, ks));
+  try {
+    cv.morphologyEx(small, small, cv.MORPH_CLOSE, el);
+    cv.GaussianBlur(small, small, new cv.Size(ks, ks), 0);
+    const hist = new Uint32Array(256); for (const v of small.data) hist[v]++;
+    let acc = 0, p = 255; const want = small.data.length * 0.9; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= want) { p = i; break; } }
+    const floor = Math.max(1, Math.round(p * BG_FLOOR));
+    for (let i = 0; i < small.data.length; i++) if (small.data[i] < floor) small.data[i] = floor;
+    cv.resize(small, bg, new cv.Size(gray.cols, gray.rows), 0, 0, cv.INTER_LINEAR);
+    return bg;
+  } finally { small.delete(); el.delete(); }
+}
+
+/** Rewrites an RGBA image in place as the 'color', 'gray' or 'bw' look. */
+function enhance(dst, look) {
+  const rgb = new cv.Mat(), gray = new cv.Mat(), norm = new cv.Mat();
+  let bg = null, bg3 = null, lut = null;
+  try {
+    cv.cvtColor(dst, rgb, cv.COLOR_RGBA2RGB);
+    cv.cvtColor(rgb, gray, cv.COLOR_RGB2GRAY);
+    bg = paperMap(gray);
+    const scale = 255 / PAPER_WHITE;
+    if (cv.mean(bg)[0] < DIM) { // dim photo: brightening amplifies sensor noise, so soften it slightly first
+      cv.GaussianBlur(gray, gray, new cv.Size(3, 3), 0); cv.GaussianBlur(rgb, rgb, new cv.Size(3, 3), 0);
+    }
+    if (look === 'bw') {
+      cv.divide(gray, bg, norm, scale, -1);
+      cv.GaussianBlur(norm, norm, new cv.Size(3, 3), 0);
+      cv.threshold(norm, norm, BW_T, 255, cv.THRESH_BINARY);
+      cv.cvtColor(norm, dst, cv.COLOR_GRAY2RGBA);
+      return;
+    }
+    const gam = new Uint8Array(256).map((_, i) => Math.round(255 * Math.pow(i / 255, INK_GAMMA)));
+    lut = cv.matFromArray(1, 256, cv.CV_8U, Array.from(gam));
+    if (look === 'gray') {
+      cv.divide(gray, bg, norm, scale, -1);
+      cv.LUT(norm, lut, norm);
+      cv.cvtColor(norm, dst, cv.COLOR_GRAY2RGBA);
+      return;
+    }
+    bg3 = new cv.Mat(); cv.cvtColor(bg, bg3, cv.COLOR_GRAY2RGB);
+    cv.divide(rgb, bg3, norm, scale, -1);
+    whiten(norm);
+    cv.LUT(norm, lut, norm);
+    cv.cvtColor(norm, dst, cv.COLOR_RGB2RGBA);
+  } finally { rgb.delete(); gray.delete(); norm.delete(); if (bg) bg.delete(); if (bg3) bg3.delete(); if (lut) lut.delete(); }
+}
+
+/** White balance: if most of the page is paper, scale the channels so the paper is neutral. Skipped for photos / colored pages. */
+function whiten(img) {
+  const small = new cv.Mat(), k = 128 / Math.max(img.cols, img.rows);
+  cv.resize(img, small, new cv.Size(Math.max(4, Math.round(img.cols * k)), Math.max(4, Math.round(img.rows * k))), 0, 0, cv.INTER_AREA);
+  try {
+    const d = small.data, s = [0, 0, 0]; let n = 0;
+    for (let i = 0; i < d.length; i += 3) if ((d[i] + d[i + 1] + d[i + 2]) / 3 >= 200) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+    if (n < d.length / 3 * 0.3) return;
+    const a = s.map(v => Math.min(1.6, Math.max(1, 255 / (v / n)))), ch = new cv.MatVector(), out = new cv.MatVector();
+    cv.split(img, ch);
+    try {
+      for (let c = 0; c < 3; c++) { const src = ch.get(c), m = new cv.Mat(); src.convertTo(m, -1, a[c], 0); out.push_back(m); src.delete(); m.delete(); }
+      cv.merge(out, img);
+    } finally { ch.delete(); out.delete(); }
+  } finally { small.delete(); }
+}
+
 /* ---------- warp + filter + rotate ---------- */
 function crop(img, q, filter, rot) {
   const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])));
@@ -155,19 +233,15 @@ function crop(img, q, filter, rot) {
   const from = cv.matFromArray(4, 1, cv.CV_32FC2, q.flat());
   const to = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, w, 0, w, h, 0, h]);
   const M = cv.getPerspectiveTransform(from, to);
-  const dst = new cv.Mat(), gray = new cv.Mat();
+  const dst = new cv.Mat();
   try {
     cv.warpPerspective(img, dst, M, new cv.Size(w, h), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
-    if (filter === 'gray' || filter === 'bw') {
-      cv.cvtColor(dst, gray, cv.COLOR_RGBA2GRAY);
-      if (filter === 'bw') cv.adaptiveThreshold(gray, gray, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 31, 15);
-      cv.cvtColor(gray, dst, cv.COLOR_GRAY2RGBA);
-    }
+    if (filter !== 'original') enhance(dst, filter);
     // rot: 0 none, 1 = 90 CW, 2 = 180, 3 = 90 CCW (cv constants only exist after init, and CW is 0)
     if (rot) cv.rotate(dst, dst, [cv.ROTATE_90_CLOCKWISE, cv.ROTATE_180, cv.ROTATE_90_COUNTERCLOCKWISE][rot - 1]);
     const out = new Uint8ClampedArray(dst.data); // copy before dst is freed
     return { buf: out.buffer, w: dst.cols, h: dst.rows };
-  } finally { from.delete(); to.delete(); M.delete(); dst.delete(); gray.delete(); }
+  } finally { from.delete(); to.delete(); M.delete(); dst.delete(); }
 }
 
 onmessage = async ({ data: m }) => {
