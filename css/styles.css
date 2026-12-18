@@ -21,6 +21,8 @@ h2 { font-size: 1rem; margin: 0; }
 .hint { font-size: .875rem; margin: 8px 0 12px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tools { display: flex; align-items: center; gap: 8px; }
+#install { white-space: nowrap; }
+@media (max-width: 520px) { #install span { display: none; } } /* narrow phones: icon only, the label would wrap and crowd the brand */
 .theme { display: flex; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 2px; margin: 0; background: var(--surface); }
 .theme label { display: block; }
 .theme input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -73,7 +75,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 16px 80px; }
 .outline polygon.bad { stroke: var(--danger, #e11d48); fill: color-mix(in srgb, var(--danger, #e11d48) 22%, transparent); }
 .handle { -webkit-touch-callout: none; user-select: none; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border: 0; padding: 0; background: transparent; cursor: grab; touch-action: none; border-radius: 50%; }
 .handle::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 1px 4px #0008; transition: transform var(--t); }
-.handle:hover::after, .handle:active::after { transform: scale(1.2); }
+@media (hover: hover) { .handle:hover::after { transform: scale(1.2); } } /* touch screens keep :hover after a tap, which left the dot enlarged */
+.handle:active::after { transform: scale(1.2); }
+.hint .touch { display: none; }
+@media (pointer: coarse) { .hint .kb { display: none; } .hint .touch { display: inline; } }
 .handle:active { cursor: grabbing; }
 .mag { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 4px 16px #0009; pointer-events: none; z-index: 5; }
 .mag[hidden], [hidden] { display: none !important; }

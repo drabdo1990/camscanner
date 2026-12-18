@@ -39,7 +39,7 @@
 <header class="top">
   <div class="brand"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg><span>Scanner</span></div>
   <div class="tools">
-  <button id="install" class="btn" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Install app</button>
+  <button id="install" class="btn" type="button" hidden aria-label="Install app"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span>Install app</span></button>
   <fieldset class="theme" id="theme">
     <legend class="sr">Colour theme</legend>
     <label title="Light"><input type="radio" name="theme" value="light"><span><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><b class="sr">Light</b></span></label>
@@ -109,7 +109,7 @@
           <canvas class="mag" width="120" height="120" hidden aria-hidden="true"></canvas>
         </div>
       </div>
-      <p class="hint">Drag a corner, or focus it and use the arrow keys (Shift for bigger steps).</p>
+      <p class="hint"><span class="kb">Drag a corner, or focus it and use the arrow keys (Shift for bigger steps).</span><span class="touch">Drag a corner. Drag slowly for fine control, quickly to move far.</span></p>
       <div class="row">
         <button id="detect" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg>Auto-detect</button>
         <button id="full" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-frame"/></svg>Whole photo</button>
