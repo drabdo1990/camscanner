@@ -39,7 +39,7 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 | `js/camera.js` | Live camera: stream, per-frame detection, outline, steady auto-capture |
 | `js/editor.js` | Corner editor: canvas, outline, handles, magnifier |
 | `js/scanner.js` | Promise API over the worker |
-| `js/worker.js` | OpenCV work: detection, perspective warp, filters, rotate (frees every `Mat`) |
+| `js/worker.js` | OpenCV work: detection (several edge maps, each candidate scored by area and edge support on all four sides), perspective warp, filters, rotate. Frees every `Mat` |
 | `js/store.js` | Saves and restores the page list (IndexedDB) |
 | `js/pdf.js` | Dependency-free multi-page PDF writer (one JPEG per page) |
 | `opencv.js` | OpenCV.js 4.x (Apache-2.0), bundled so the app works offline |
@@ -49,7 +49,11 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 - Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
 - Auto-capture waits for about a second of steady corners; turn it off to capture manually.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
+- Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
+
+## Tests
+`tests/detect.html` is a detection benchmark: 13 synthetic scenes at two sizes (low contrast, white on white, clutter, shadows, noise, blur, rotation and perspective, small and large pages) with known corners. A case passes when every corner is within 3% of the image diagonal. Serve the repo and open `/tests/detect.html`; the page reports `passed / total` and draws any failures. Currently 26 / 26.
 
 ## Credits and license
 Detection approach ported from [mayuce/AndroidDocumentScanner](https://github.com/mayuce/AndroidDocumentScanner) (MIT).

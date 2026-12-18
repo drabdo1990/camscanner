@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Detection benchmark</title>
+<style>body{font:14px system-ui;margin:16px}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:right}td:first-child{text-align:left}.ok{background:#d9f7d9}.bad{background:#fbd5d5}canvas{border:1px solid #999;margin:4px}</style></head>
+<body>
+<h1>Detection benchmark</h1>
+<p>Synthetic scenes with known corners. A case passes when every detected corner is within 3% of the image diagonal of the truth. Serve the repo root over HTTP and open <code>/tests/detect.html</code>.</p>
+<p id="summary">Running…</p><table id="t"></table><div id="gallery"></div>
+<script type="module">
+import { Scanner } from '../js/scanner.js';
+
+// Deterministic PRNG so runs are comparable
+let seed = 1; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7;
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+/** Returns {canvas, truth:[tl,tr,br,bl]} */
+function scene(o, W, H) {
+  seed = o.seed || 7;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), s = W / 960;
+  g.fillStyle = rgb(o.bg); g.fillRect(0, 0, W, H);
+  if (o.grad) { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, 'rgba(0,0,0,.35)'); gr.addColorStop(1, 'rgba(255,255,255,.25)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+  for (let i = 0; i < (o.clutter || 0); i++) { // other rectangles on the desk
+    g.save(); g.translate(rnd() * W, rnd() * H); g.rotate(rnd() * 3);
+    g.fillStyle = `rgb(${60 + rnd() * 160},${60 + rnd() * 130},${40 + rnd() * 120})`;
+    g.fillRect(0, 0, (80 + rnd() * 200) * s, (50 + rnd() * 160) * s); g.restore();
+  }
+  // page: centred rectangle scaled, then rotated and perspective-skewed
+  const sc = o.size || 0.62, pw = W * sc, ph = H * sc * 0.95, cx = W / 2 + (o.dx || 0) * W, cy = H / 2;
+  const a = (o.rot || 0) * Math.PI / 180, p = o.persp || 0;
+  const base = [[-pw / 2, -ph / 2], [pw / 2, -ph / 2], [pw / 2, ph / 2], [-pw / 2, ph / 2]];
+  const truth = base.map(([x, y], i) => {
+    const k = 1 + (y > 0 ? 1 : -1) * p * (x > 0 ? 1 : -1) * 0.5;          // skew top/bottom differently
+    const px = x * (1 + (y < 0 ? -p : p)), py = y * (1 + (x < 0 ? p * .3 : -p * .3));
+    return [cx + px * Math.cos(a) - py * Math.sin(a), cy + px * Math.sin(a) + py * Math.cos(a)];
+  });
+  const path = () => { g.beginPath(); truth.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); };
+  if (o.shadow) { g.save(); g.shadowColor = `rgba(0,0,0,${o.shadow})`; g.shadowBlur = 30 * s; g.shadowOffsetX = 14 * s; g.shadowOffsetY = 16 * s; path(); g.fillStyle = rgb(o.page); g.fill(); g.restore(); }
+  path(); g.fillStyle = rgb(o.page); g.fill();
+  if (o.pageGrad) { g.save(); path(); g.clip(); const gr = g.createLinearGradient(truth[0][0], truth[0][1], truth[2][0], truth[2][1]); gr.addColorStop(0, 'rgba(0,0,0,.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore(); }
+  g.save(); path(); g.clip(); // text lines inside the page
+  g.strokeStyle = o.ink || '#555'; g.lineCap = 'round'; g.lineWidth = (o.dense ? 5 : 3) * s;
+  const lerp = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+  const n = o.dense ? 26 : 10;
+  for (let i = 0; i < n; i++) { const t = 0.1 + i * (0.8 / n), l = lerp(truth[0], truth[3], t), r = lerp(truth[1], truth[2], t); g.beginPath(); g.moveTo(...lerp(l, r, 0.07)); g.lineTo(...lerp(l, r, i % 4 === 3 ? 0.5 : 0.93)); g.stroke(); }
+  if (o.card) { g.fillStyle = '#b44'; const m = lerp(lerp(truth[0], truth[1], .5), lerp(truth[3], truth[2], .5), .5); g.fillRect(m[0] - 60 * s, m[1] - 40 * s, 120 * s, 80 * s); } // a rectangle ON the page
+  g.restore();
+  if (o.blur) { const t = document.createElement('canvas'); t.width = W; t.height = H; const tg = t.getContext('2d'); tg.filter = `blur(${o.blur * s}px)`; tg.drawImage(c, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(t, 0, 0); }
+  if (o.noise) { const d = g.getImageData(0, 0, W, H), px = d.data; for (let i = 0; i < px.length; i += 4) { const v = gauss() * o.noise; px[i] += v; px[i + 1] += v; px[i + 2] += v; } g.putImageData(d, 0, 0); }
+  return { canvas: c, truth };
+}
+
+const SCENES = {
+  'easy: cream page on brown desk': { bg: [107, 74, 47], page: [244, 241, 234], shadow: .5 },
+  'low contrast: light page on gray desk': { bg: [196, 194, 188], page: [236, 234, 228], shadow: .25 },
+  'very low contrast (white on white)': { bg: [222, 220, 215], page: [238, 236, 232], shadow: .15 },
+  'white page on black desk': { bg: [20, 20, 22], page: [250, 250, 250] },
+  'clutter + card on page': { bg: [120, 90, 60], page: [240, 238, 230], clutter: 7, card: true, shadow: .4 },
+  'strong shadow + lighting gradient': { bg: [150, 140, 125], page: [235, 232, 222], shadow: .7, grad: true, pageGrad: true },
+  'noisy (sigma 14)': { bg: [110, 80, 55], page: [240, 236, 228], noise: 14, shadow: .4 },
+  'rotated 35deg + perspective': { bg: [90, 100, 95], page: [238, 236, 228], rot: 35, persp: .16, shadow: .4 },
+  'dense text page': { bg: [120, 100, 80], page: [243, 240, 232], dense: true, ink: '#222' },
+  'page fills 90% of frame': { bg: [100, 70, 50], page: [244, 241, 234], size: .92 },
+  'small page (35%)': { bg: [110, 80, 55], page: [244, 241, 234], size: .35, shadow: .4 },
+  'blurry (2px)': { bg: [110, 85, 60], page: [240, 238, 230], blur: 2, shadow: .4 },
+  'wood-grain-like clutter, low contrast': { bg: [185, 160, 130], page: [225, 218, 205], clutter: 6, shadow: .3, noise: 6 },
+};
+
+const scanner = new Scanner();
+const rows = [], diagOf = (W, H) => Math.hypot(W, H);
+let pass = 0, total = 0;
+document.getElementById('t').innerHTML = '<tr><th>scene</th><th>size</th><th>found</th><th>max corner error (% diag)</th></tr>';
+for (const [name, opt] of Object.entries(SCENES)) {
+  for (const [W, H] of [[960, 720], [480, 360]]) {
+    const { canvas, truth } = scene(opt, W, H);
+    const img = canvas.getContext('2d').getImageData(0, 0, W, H);
+    const t0 = performance.now();
+    const pts = await scanner.load(img);
+    const ms = Math.round(performance.now() - t0);
+    let err = null;
+    if (pts) err = Math.min(...[0, 1, 2, 3].map(s => Math.max(...pts.map((p, i) => Math.hypot(p[0] - truth[(i + s) % 4][0], p[1] - truth[(i + s) % 4][1]))))) / diagOf(W, H) * 100; // any cyclic start corner
+    const ok = err !== null && err < 3;
+    total++; if (ok) pass++;
+    rows.push({ name, W, found: !!pts, err, ok, ms });
+    document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>${name}</td><td>${W}</td><td>${pts ? 'yes' : 'no'} (${ms}ms)</td><td>${err === null ? '-' : err.toFixed(2)}</td></tr>`);
+    if (W === 480) { // overlay truth (green) and detection (red) for failures
+      const g2 = canvas.getContext('2d'); const poly = (q, col) => { g2.strokeStyle = col; g2.lineWidth = 2; g2.beginPath(); q.forEach((p, i) => i ? g2.lineTo(...p) : g2.moveTo(...p)); g2.closePath(); g2.stroke(); };
+      if (!ok) { poly(truth, '#0f0'); if (pts) poly(pts, '#f00'); document.getElementById('gallery').append(canvas); }
+    }
+  }
+}
+document.getElementById('summary').textContent = `Passed ${pass} / ${total}`;
+window.__results = { pass, total, rows };
+</script></body></html>

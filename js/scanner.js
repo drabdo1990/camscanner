@@ -1,6 +1,6 @@
 // Promise wrapper around the OpenCV worker. The only module that talks to it.
 export class Scanner {
-  #worker = new Worker('js/worker.js');
+  #worker = new Worker(new URL('./worker.js', import.meta.url));
   #pending = new Map();
   #next = 0;
   ready;

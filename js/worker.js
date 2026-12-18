@@ -14,18 +14,45 @@ const ready = new Promise(res => {
 
 /* ---------- geometry ---------- */
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-function order(p) { // -> [tl, tr, br, bl]
-  const s = p.map(q => q[0] + q[1]), d = p.map(q => q[0] - q[1]);
-  return [p[s.indexOf(Math.min(...s))], p[d.indexOf(Math.max(...d))],
-          p[s.indexOf(Math.max(...s))], p[d.indexOf(Math.min(...d))]];
+function order(p) { // -> [tl, tr, br, bl], also for pages rotated well past 45 degrees
+  const cx = p.reduce((s, q) => s + q[0], 0) / 4, cy = p.reduce((s, q) => s + q[1], 0) / 4;
+  const s = [...p].sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx)); // clockwise on screen
+  const sums = s.map(q => q[0] + q[1]), i = sums.indexOf(Math.min(...sums)); // top-left = smallest x+y
+  return [s[i], s[(i + 1) % 4], s[(i + 2) % 4], s[(i + 3) % 4]];
 }
 function cosAt(a, b, c) { // cosine of the angle at b
   const u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]];
   return (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) + 1e-9);
 }
-const validQuad = q => q.every((p, i) => Math.abs(cosAt(q[(i + 3) % 4], p, q[(i + 1) % 4])) < 0.3);
 
 /* ---------- detection ---------- */
+// Candidate quads come from several edge/threshold maps. Each is scored by area AND by how well all four
+// sides sit on real image edges (the weakest side counts), which rejects clutter and inner rectangles.
+const MIN_AREA = 0.06, MAX_AREA = 0.985, EDGE_T = 24, COS_MAX = 0.45;
+const validQuad = q => q.every((p, i) => Math.abs(cosAt(q[(i + 3) % 4], p, q[(i + 1) % 4])) < COS_MAX);
+
+/** Fraction of samples along the weakest side that lie within 3px of a strong edge (0..1). */
+function support(q, grad) {
+  const { cols, rows } = grad, d = grad.data32F, N = 24;
+  let worst = 1;
+  for (let s = 0; s < 4; s++) {
+    const A = q[s], B = q[(s + 1) % 4];
+    let hit = 0;
+    for (let j = 0; j < N; j++) {
+      const t = 0.08 + 0.84 * (j + 0.5) / N;
+      const x = Math.round(A[0] + (B[0] - A[0]) * t), y = Math.round(A[1] + (B[1] - A[1]) * t);
+      let m = 0;
+      for (let dy = -3; dy <= 3 && m <= EDGE_T; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < cols && yy < rows && d[yy * cols + xx] > m) m = d[yy * cols + xx];
+      }
+      if (m > EDGE_T) hit++;
+    }
+    worst = Math.min(worst, hit / N);
+  }
+  return worst;
+}
+
 function detect(img) {
   const del = [];
   const T = m => (del.push(m), m);
@@ -38,36 +65,69 @@ function detect(img) {
     cv.medianBlur(small, blur, 9);
     const chans = T(new cv.MatVector());
     cv.split(blur, chans);
+    const gray = T(new cv.Mat());
+    cv.cvtColor(blur, gray, cv.COLOR_RGB2GRAY);
     const kernel = T(cv.Mat.ones(3, 3, cv.CV_8U));
     const srcArea = small.rows * small.cols;
-    let best = null, bestArea = 0;
 
+    // Gradient strength: strongest Sobel response over the three colour channels
+    const grad = T(cv.Mat.zeros(small.rows, small.cols, cv.CV_32F));
     for (let c = 0; c < 3; c++) {
-      const ch = chans.get(c);
-      for (let l = 0; l < 2; l++) {
-        const edges = new cv.Mat();
-        if (l === 0) { cv.Canny(ch, edges, 10, 20); cv.dilate(edges, edges, kernel); }
-        else cv.threshold(ch, edges, 128, 255, cv.THRESH_BINARY);
-        const contours = new cv.MatVector(), hier = new cv.Mat();
-        cv.findContours(edges, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
-        for (let i = 0; i < contours.size(); i++) {
-          const cnt = contours.get(i), approx = new cv.Mat();
-          cv.approxPolyDP(cnt, approx, 0.02 * cv.arcLength(cnt, true), true);
-          if (approx.rows === 4 && cv.isContourConvex(approx)) {
-            const area = Math.abs(cv.contourArea(approx));
-            if (area > srcArea * 0.2 && area < srcArea * 0.98 && area > bestArea) {
-              const d = approx.data32S;
-              const q = order([[d[0], d[1]], [d[2], d[3]], [d[4], d[5]], [d[6], d[7]]]);
-              if (validQuad(q)) { best = q; bestArea = area; }
+      const ch = chans.get(c), gx = new cv.Mat(), gy = new cv.Mat(), mag = new cv.Mat();
+      cv.Sobel(ch, gx, cv.CV_32F, 1, 0, 3); cv.Sobel(ch, gy, cv.CV_32F, 0, 1, 3);
+      cv.magnitude(gx, gy, mag); cv.max(grad, mag, grad);
+      ch.delete(); gx.delete(); gy.delete(); mag.delete();
+    }
+
+    const cands = [];
+    const consider = bin => {
+      const contours = new cv.MatVector(), hier = new cv.Mat();
+      cv.findContours(bin, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i);
+        if (cnt.rows >= 4) { // CHAIN_APPROX_SIMPLE reduces a clean rectangle to just 4 points
+          const hull = new cv.Mat();
+          cv.convexHull(cnt, hull, false, true); // closes gaps in broken outlines
+          const area = cv.contourArea(hull);
+          if (area > srcArea * MIN_AREA && area < srcArea * MAX_AREA) {
+            const per = cv.arcLength(hull, true);
+            let quad = null;
+            for (const eps of [0.02, 0.035, 0.05]) {
+              const ap = new cv.Mat();
+              cv.approxPolyDP(hull, ap, eps * per, true);
+              if (ap.rows === 4) { const d = ap.data32S; quad = [[d[0], d[1]], [d[2], d[3]], [d[4], d[5]], [d[6], d[7]]]; }
+              ap.delete();
+              if (quad) break;
+            }
+            if (!quad) { // 5+ corners: accept if it is essentially a (rotated) rectangle
+              const r = cv.minAreaRect(hull);
+              if (area / (r.size.width * r.size.height + 1e-9) > 0.9) quad = cv.RotatedRect.points(r).map(p => [p.x, p.y]);
+            }
+            if (quad) {
+              const q = order(quad);
+              if (validQuad(q)) { const s = support(q, grad); if (s >= 0.4) cands.push({ q, score: area * s * s }); }
             }
           }
-          cnt.delete(); approx.delete();
+          hull.delete();
         }
-        contours.delete(); hier.delete(); edges.delete();
+        cnt.delete();
       }
-      ch.delete();
+      contours.delete(); hier.delete();
+    };
+
+    for (let c = 0; c < 3; c++) { // low-threshold Canny per colour plane catches faint edges
+      const ch = chans.get(c), e = new cv.Mat();
+      cv.Canny(ch, e, 10, 20); cv.dilate(e, e, kernel);
+      consider(e); ch.delete(); e.delete();
     }
-    return best && best.map(p => [p[0] / k, p[1] / k]);
+    for (const type of [cv.THRESH_BINARY, cv.THRESH_BINARY_INV]) { // light page on dark desk, and the reverse
+      const e = new cv.Mat();
+      cv.threshold(gray, e, 0, 255, type | cv.THRESH_OTSU);
+      consider(e); e.delete();
+    }
+
+    cands.sort((a, b) => b.score - a.score);
+    return cands.length ? cands[0].q.map(p => [p[0] / k, p[1] / k]) : null;
   } finally { del.forEach(m => m.delete()); }
 }
 
