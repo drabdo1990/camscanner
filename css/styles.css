@@ -75,6 +75,14 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 16px 80px; }
 .mag { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 4px 16px #0009; pointer-events: none; z-index: 5; }
 .mag[hidden], [hidden] { display: none !important; }
 
+/* Pages strip */
+.pages { margin-top: 8px; }
+.plist { list-style: none; margin: 0; padding: 0 0 4px; display: flex; gap: 12px; overflow-x: auto; }
+.plist li { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.plist img { height: 112px; width: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: var(--shadow); }
+.plist .acts { display: flex; align-items: center; gap: 2px; }
+.plist .num { min-width: 24px; text-align: center; font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 /* Result */
 .result { position: relative; display: flex; justify-content: center; align-items: center; min-height: 160px; background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 8px; padding: 8px; }
 .result canvas { max-width: 100%; max-height: 60vh; height: auto; background: #fff; box-shadow: var(--shadow); }

@@ -1,6 +1,6 @@
 import { Scanner } from './scanner.js';
 import { Editor } from './editor.js';
-import { jpegToPdf } from './pdf.js';
+import { pagesToPdf } from './pdf.js';
 
 const $ = s => document.querySelector(s);
 const MAX_SIDE = 4000;
@@ -108,15 +108,60 @@ function save(blob, ext) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const toBlob = (type, q) => new Promise(res => out.toBlob(res, type, q));
+const asPage = async () => ({ jpeg: new Uint8Array(await (await toBlob('image/jpeg', 0.92)).arrayBuffer()), w: out.width, h: out.height });
+
 document.querySelectorAll('.dl').forEach(b => {
   b.onclick = async () => {
     const fmt = b.dataset.fmt;
     if (fmt === 'png') save(await toBlob('image/png'), 'png');
     else if (fmt === 'jpeg') save(await toBlob('image/jpeg', 0.92), 'jpg');
-    else save(jpegToPdf(new Uint8Array(await (await toBlob('image/jpeg', 0.92)).arrayBuffer()), out.width, out.height), 'pdf');
+    else save(pagesToPdf([...pages, await asPage()]), 'pdf'); // added pages + the scan on screen
     status(`Saved as ${fmt === 'jpeg' ? 'JPG' : fmt.toUpperCase()}.`);
   };
 });
+
+/* ---------- multi-page: pages are stored as JPEG bytes + a small thumbnail ---------- */
+const pages = [];
+function renderPages() {
+  const n = pages.length;
+  $('#pages').hidden = n === 0;
+  $('#pcount').textContent = `${n} page${n === 1 ? '' : 's'}`;
+  $('#pdflabel').textContent = n ? `PDF (${n + 1} pages)` : 'PDF';
+  const list = $('#plist'); list.replaceChildren();
+  pages.forEach((p, i) => {
+    const li = document.createElement('li');
+    const img = new Image(); img.src = p.thumb; img.alt = `Page ${i + 1}`;
+    const acts = document.createElement('div'); acts.className = 'acts';
+    const btn = (icon, label, fn, off) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ghost icon'; b.setAttribute('aria-label', label); b.disabled = !!off; b.onclick = fn;
+      b.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${icon}"/></svg>`;
+      return b;
+    };
+    const num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
+    acts.append(btn('left', `Move page ${i + 1} earlier`, () => move(i, -1), i === 0), num,
+                btn('right', `Move page ${i + 1} later`, () => move(i, 1), i === n - 1),
+                btn('trash', `Remove page ${i + 1}`, () => remove(i)));
+    li.append(img, acts); list.append(li);
+  });
+}
+function move(i, d) { [pages[i], pages[i + d]] = [pages[i + d], pages[i]]; renderPages(); status(`Page moved to position ${i + d + 1}.`); }
+function remove(i) {
+  if (!confirm(`Remove page ${i + 1}?`)) return;
+  pages.splice(i, 1); renderPages(); status('Page removed.');
+}
+$('#addpage').onclick = async () => {
+  const t = document.createElement('canvas'); t.height = 224; t.width = Math.round(out.width * 224 / out.height);
+  t.getContext('2d').drawImage(out, 0, 0, t.width, t.height);
+  pages.push({ ...(await asPage()), thumb: t.toDataURL('image/jpeg', 0.7) });
+  renderPages();
+  $('#work').hidden = true; $('#intake').hidden = false;
+  status(`Page ${pages.length} added. Scan another page or download the PDF.`);
+};
+$('#pdfall').onclick = () => {
+  save(pagesToPdf(pages), 'pdf');
+  status(`Saved ${pages.length}-page PDF.`);
+};
 
 /* ---------- demo photo: a skewed page on a desk ---------- */
 function makeSample() {

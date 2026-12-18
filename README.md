@@ -8,6 +8,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - Automatic edge detection (OpenCV.js) with draggable corners, a magnifier, and keyboard control (arrow keys, Shift for bigger steps)
 - Live result preview while you adjust
 - Looks: color, gray, black & white; rotate left/right
+- Multi-page documents: "Add page & scan next", reorder or remove pages, one PDF for all pages (PNG/JPG export the current scan)
 - Export PDF, PNG or JPG
 - Choose photo, camera capture, drag-and-drop or paste
 - Light, dark and system themes; keyboard and screen-reader friendly; respects reduced motion
