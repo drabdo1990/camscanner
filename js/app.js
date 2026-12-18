@@ -1,6 +1,7 @@
 import { Scanner } from './scanner.js';
 import { Editor } from './editor.js';
 import { pagesToPdf } from './pdf.js';
+import { loadPages, savePages } from './store.js';
 
 const $ = s => document.querySelector(s);
 const MAX_SIDE = 4000;
@@ -122,6 +123,7 @@ document.querySelectorAll('.dl').forEach(b => {
 
 /* ---------- multi-page: pages are stored as JPEG bytes + a small thumbnail ---------- */
 const pages = [];
+const persist = async () => { if (!await savePages(pages)) status('Could not save pages on this device; they will be lost on reload.'); };
 function renderPages() {
   const n = pages.length;
   $('#pages').hidden = n === 0;
@@ -145,23 +147,33 @@ function renderPages() {
     li.append(img, acts); list.append(li);
   });
 }
-function move(i, d) { [pages[i], pages[i + d]] = [pages[i + d], pages[i]]; renderPages(); status(`Page moved to position ${i + d + 1}.`); }
+function move(i, d) { [pages[i], pages[i + d]] = [pages[i + d], pages[i]]; renderPages(); persist(); status(`Page moved to position ${i + d + 1}.`); }
 function remove(i) {
   if (!confirm(`Remove page ${i + 1}?`)) return;
-  pages.splice(i, 1); renderPages(); status('Page removed.');
+  pages.splice(i, 1); renderPages(); persist(); status('Page removed.');
 }
 $('#addpage').onclick = async () => {
   const t = document.createElement('canvas'); t.height = 224; t.width = Math.round(out.width * 224 / out.height);
   t.getContext('2d').drawImage(out, 0, 0, t.width, t.height);
   pages.push({ ...(await asPage()), thumb: t.toDataURL('image/jpeg', 0.7) });
-  renderPages();
+  renderPages(); persist();
   $('#work').hidden = true; $('#intake').hidden = false;
   status(`Page ${pages.length} added. Scan another page or download the PDF.`);
+};
+$('#clear').onclick = () => {
+  if (!confirm(`Remove all ${pages.length} pages? This cannot be undone.`)) return;
+  pages.length = 0; renderPages(); persist(); status('Document cleared.');
 };
 $('#pdfall').onclick = () => {
   save(pagesToPdf(pages), 'pdf');
   status(`Saved ${pages.length}-page PDF.`);
 };
+
+loadPages().then(saved => {
+  if (!saved.length) return;
+  pages.push(...saved); renderPages();
+  status(`Restored ${saved.length} saved page${saved.length === 1 ? '' : 's'}.`);
+});
 
 /* ---------- demo photo: a skewed page on a desk ---------- */
 function makeSample() {
@@ -182,4 +194,4 @@ function makeSample() {
 }
 
 /* ---------- engine readiness ---------- */
-scanner.ready.then(() => status('Ready.')).catch(e => { fail(e); status('Scanner engine failed to load.'); });
+scanner.ready.then(() => { if (!pages.length) status('Ready.'); }).catch(e => { fail(e); status('Scanner engine failed to load.'); });

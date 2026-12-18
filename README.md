@@ -8,7 +8,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - **Automatic edge detection** (OpenCV.js) with draggable corners and a magnifier for precise placement
 - **Live preview** of the straightened result while you adjust
 - **Looks:** color, gray, black & white; rotate left/right
-- **Multi-page documents:** add pages, reorder or remove them, export one PDF
+- **Multi-page documents:** add pages, reorder or remove them, export one PDF. Pages are saved on your device (IndexedDB) and restored when you reopen the page
 - **Export:** PDF, PNG or JPG
 - **Input:** choose a photo, take one with the camera, or drag-and-drop / paste an image
 - **Themes:** light, dark, or system (follows your OS); choice is remembered
@@ -18,7 +18,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 1. Choose or take a photo (or click **Try a sample**).
 2. Check the outline. Drag a corner, or focus it and use the arrow keys (hold Shift for bigger steps). **Auto-detect** re-runs detection; **Whole photo** selects everything.
 3. Pick a look and rotation in the result panel.
-4. For more pages, click **Add page & scan next** and repeat. Use the arrows and trash buttons in the page strip to reorder or remove pages.
+4. For more pages, click **Add page & scan next** and repeat. Use the arrows and trash buttons in the page strip to reorder or remove pages, or **Clear all** to start a new document.
 5. Download as PDF, PNG or JPG.
 
 The PDF button in the result panel exports every added page plus the scan on screen. PNG and JPG export only the scan on screen.
@@ -38,11 +38,12 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 | `js/editor.js` | Corner editor: canvas, outline, handles, magnifier |
 | `js/scanner.js` | Promise API over the worker |
 | `js/worker.js` | OpenCV work: detection, perspective warp, filters, rotate (frees every `Mat`) |
+| `js/store.js` | Saves and restores the page list (IndexedDB) |
 | `js/pdf.js` | Dependency-free multi-page PDF writer (one JPEG per page) |
 | `opencv.js` | OpenCV.js 4.x (Apache-2.0), bundled so the app works offline |
 
 ## Limits
-- Pages live in memory only. Reloading the page discards them.
+- Pages are saved in this browser's IndexedDB on this device only (never uploaded). Clearing site data or using a private window loses them; the whole list is rewritten on each change, so very long documents get slow.
 - Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
