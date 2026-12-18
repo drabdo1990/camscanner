@@ -1,24 +1,34 @@
 // Corner editor: image canvas + SVG outline + 4 focusable handles + magnifier.
 // Handles are real <button>s: 44px hit areas, keyboard (arrows / Shift = coarse), screen-reader labels.
-const MAG = 120, ZOOM = 3;
+const MAG = 120, ZOOM = 4;
+// Dragging is relative to where the finger first touched (the corner never jumps), and slow drags move the
+// corner only a fraction of the finger's distance, so a corner can be placed precisely under a big fingertip.
+const GAIN_MIN = 0.3, SLOW = 100, FAST = 600; // px/s: at or below SLOW the gain is GAIN_MIN, at or above FAST it is 1
+const gainFor = v => Math.min(1, Math.max(GAIN_MIN, GAIN_MIN + (v - SLOW) / (FAST - SLOW) * (1 - GAIN_MIN)));
 
 export class Editor {
-  #stage; #img; #poly; #mag; #handles; #src = null; #scale = 1; #pts = []; #drag = -1; #onMove; #onCommit; #timer;
+  #stage; #img; #poly; #mag; #handles; #src = null; #scale = 1; #pts = []; #drag = -1; #onMove; #onCommit; #onStart; #timer; #last = null; #speed = 0;
 
-  constructor(stage, { onMove, onCommit }) {
+  constructor(stage, { onMove, onCommit, onStart = () => {} }) {
     this.#stage = stage;
     this.#img = stage.querySelector('.img');
     this.#poly = stage.querySelector('polygon');
     this.#mag = stage.querySelector('.mag');
     this.#handles = [...stage.querySelectorAll('.handle')];
-    this.#onMove = onMove; this.#onCommit = onCommit;
+    this.#onMove = onMove; this.#onCommit = onCommit; this.#onStart = onStart;
 
     this.#handles.forEach((h, i) => {
-      h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); this.#drag = i; this.#paintMag(); e.preventDefault(); });
+      h.addEventListener('pointerdown', e => {
+        h.setPointerCapture(e.pointerId); this.#drag = i; this.#last = { x: e.clientX, y: e.clientY, t: e.timeStamp }; this.#speed = 0;
+        this.#onStart(); this.#paintMag(); e.preventDefault();
+      });
       h.addEventListener('pointermove', e => {
         if (this.#drag !== i) return;
-        const r = this.#stage.getBoundingClientRect();
-        this.#set(i, (e.clientX - r.left) / this.#scale, (e.clientY - r.top) / this.#scale);
+        const l = this.#last, dt = Math.max(e.timeStamp - l.t, 1), dx = e.clientX - l.x, dy = e.clientY - l.y;
+        this.#speed = 0.7 * this.#speed + 0.3 * Math.hypot(dx, dy) / dt * 1000; // smoothed px/s
+        this.#last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+        const g = gainFor(this.#speed) / this.#scale;
+        this.#set(i, this.#pts[i][0] + dx * g, this.#pts[i][1] + dy * g);
       });
       const end = () => { if (this.#drag !== i) return; this.#drag = -1; this.#mag.hidden = true; this.#onCommit(); };
       h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);

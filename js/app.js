@@ -49,7 +49,14 @@ async function recrop() {
   } catch (e) { fail(e); }
   inflight = false; busy(false);
 }
-const editor = new Editor($('#stage'), { onMove: recrop, onCommit: recrop });
+// While a corner is dragged the result changes size on every move; freeze the result card so the page
+// (and on phones, the editor under the finger) does not jump around.
+const resultCard = out.closest('.card');
+const editor = new Editor($('#stage'), {
+  onStart: () => { resultCard.style.height = resultCard.offsetHeight + 'px'; resultCard.style.overflow = 'hidden'; },
+  onMove: recrop,
+  onCommit: async () => { await recrop(); resultCard.style.height = resultCard.style.overflow = ''; },
+});
 
 /* ---------- loading a photo ---------- */
 async function load(source, corners = null) {
