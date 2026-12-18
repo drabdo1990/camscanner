@@ -29,7 +29,13 @@ function cosAt(a, b, c) { // cosine of the angle at b
 // Candidate quads come from several edge/threshold maps. Each is scored by area AND by how well all four
 // sides sit on real image edges (the weakest side counts), which rejects clutter and inner rectangles.
 const MIN_AREA = 0.06, MAX_AREA = 0.985, EDGE_T = 24, COS_MAX = 0.45;
-const validQuad = q => q.every((p, i) => Math.abs(cosAt(q[(i + 3) % 4], p, q[(i + 1) % 4])) < COS_MAX);
+const SIDE_RATIO = 1.6, ASPECT_MAX = 3.5; // opposite sides differing more, or a sliver thinner than this, is clutter (a box flap), not a held page
+const validQuad = q => {
+  if (!q.every((p, i) => Math.abs(cosAt(q[(i + 3) % 4], p, q[(i + 1) % 4])) < COS_MAX)) return false;
+  const s = q.map((p, i) => Math.hypot(p[0] - q[(i + 1) % 4][0], p[1] - q[(i + 1) % 4][1]));
+  const r = (a, b) => Math.max(a, b) / (Math.min(a, b) + 1e-9);
+  return r(s[0], s[2]) <= SIDE_RATIO && r(s[1], s[3]) <= SIDE_RATIO && Math.max(s[0] + s[2], s[1] + s[3]) / (Math.min(s[0] + s[2], s[1] + s[3]) + 1e-9) <= ASPECT_MAX;
+};
 
 /** Fraction of samples along the weakest side that lie within 3px of a strong edge (0..1). */
 function support(q, grad) {

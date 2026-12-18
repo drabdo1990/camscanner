@@ -25,6 +25,7 @@ function scene(o, W, H) {
     g.fillStyle = `rgb(${60 + rnd() * 160},${60 + rnd() * 130},${40 + rnd() * 120})`;
     g.fillRect(0, 0, (80 + rnd() * 200) * s, (50 + rnd() * 160) * s); g.restore();
   }
+  if (o.decoy) { g.fillStyle = rgb([205, 175, 130]); g.beginPath(); [[.04, .02], [.22, .02], [.26, .98], [.08, .98]].forEach(([x, y], i) => i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); g.closePath(); g.fill(); g.strokeStyle = '#432'; g.lineWidth = 4 * s; g.stroke(); } // tall skewed sliver (box flap) bigger than the page
   // page: centred rectangle scaled, then rotated and perspective-skewed
   const sc = o.size || 0.62, pw = W * sc, ph = H * sc * 0.95, cx = W / 2 + (o.dx || 0) * W, cy = H / 2;
   const a = (o.rot || 0) * Math.PI / 180, p = o.persp || 0;
@@ -51,6 +52,7 @@ function scene(o, W, H) {
 }
 
 const SCENES = {
+  'decoy: small label beside a skewed box flap': { bg: [120, 90, 60], page: [246, 244, 238], size: 0.3, dx: 0.2, decoy: true, shadow: .4 },
   'easy: cream page on brown desk': { bg: [107, 74, 47], page: [244, 241, 234], shadow: .5 },
   'low contrast: light page on gray desk': { bg: [196, 194, 188], page: [236, 234, 228], shadow: .25 },
   'very low contrast (white on white)': { bg: [222, 220, 215], page: [238, 236, 232], shadow: .15 },
