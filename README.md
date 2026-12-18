@@ -11,3 +11,7 @@ Open http://127.0.0.1:8766/index.html. Click "Try sample" for a built-in test im
 `opencv.js` is the OpenCV.js 4.x build from docs.opencv.org (Apache-2.0), bundled so the app works offline.
 
 Detection approach ported from [mayuce/AndroidDocumentScanner](https://github.com/mayuce/AndroidDocumentScanner) (MIT).
+
+## License
+
+MIT (see LICENSE). `opencv.js` is Apache-2.0.
