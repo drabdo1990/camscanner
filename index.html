@@ -3,276 +3,105 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Web Document Scanner</title>
-<style>
-  body{margin:0;font:15px system-ui,sans-serif;background:#111;color:#eee}
-  header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:#1c1c1c}
-  button,label.btn{background:#2d7ff9;color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
-  button:disabled{opacity:.4;cursor:default}
-  button.alt,label.btn.alt{background:#444}
-  #status{margin-left:auto;opacity:.8}
-  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;padding:12px}
-  .pane{background:#1c1c1c;border-radius:8px;padding:8px;min-height:200px;display:flex;flex-direction:column;align-items:center;gap:8px}
-  canvas{max-width:100%;touch-action:none;background:#000}
-  #spin{display:none;width:18px;height:18px;border:3px solid #555;border-top-color:#2d7ff9;border-radius:50%;animation:s .8s linear infinite}
-  @keyframes s{to{transform:rotate(360deg)}}
-  .busy #spin{display:inline-block}
-</style>
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Scan documents from photos in your browser. Private: nothing is uploaded.">
+<title>Scanner — photo to flat document</title>
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<header>
-  <label class="btn">Open photo<input id="file" type="file" accept="image/*" hidden></label>
-  <button id="sample" class="alt">Try sample</button>
-  <button id="crop" disabled>Crop &amp; straighten</button>
-  <span id="spin"></span><span id="status">Loading OpenCV…</span>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+  <symbol id="i-rot-l" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-rot-r" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="m15 4 5 5L9 20l-5-5zM5 3v4M3 5h4M19 15v4M17 17h4"/></symbol>
+  <symbol id="i-frame" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg><span>Scanner</span></div>
+  <fieldset class="theme" id="theme">
+    <legend class="sr">Colour theme</legend>
+    <label title="Light"><input type="radio" name="theme" value="light"><span><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><b class="sr">Light</b></span></label>
+    <label title="Dark"><input type="radio" name="theme" value="dark"><span><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg><b class="sr">Dark</b></span></label>
+    <label title="System"><input type="radio" name="theme" value="system"><span><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><b class="sr">System</b></span></label>
+  </fieldset>
 </header>
-<main>
-  <div class="pane"><b>Drag the corners</b><canvas id="view"></canvas></div>
-  <div class="pane"><b>Result</b><canvas id="out" width="0" height="0"></canvas>
-    <a id="dl" class="btn alt" download="scan.png" hidden><button class="alt" tabindex="-1">Download PNG</button></a></div>
+
+<main id="main">
+  <section id="intake" class="hero" aria-labelledby="h-intake">
+    <h1 id="h-intake">Turn a photo into a flat, clean scan</h1>
+    <p class="lead">Edges are detected for you. Everything runs in your browser — your photos never leave this device.</p>
+    <div class="row center">
+      <label class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>Choose photo
+        <input id="file" type="file" accept="image/*" hidden></label>
+      <label class="btn"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Take photo
+        <input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <button id="sample" class="btn ghost" type="button">Try a sample</button>
+    </div>
+    <p class="hint">You can also drop or paste an image anywhere on this page.</p>
+  </section>
+
+  <section id="work" class="work" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>1 · Adjust corners</h2>
+        <button id="new" class="btn ghost" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New photo</button>
+      </div>
+      <div class="stage-box">
+        <div id="stage" class="stage">
+          <canvas class="img" aria-label="Your photo with the detected document outline"></canvas>
+          <svg class="outline" aria-hidden="true"><polygon/></svg>
+          <button type="button" class="handle" aria-label="Top-left corner"></button>
+          <button type="button" class="handle" aria-label="Top-right corner"></button>
+          <button type="button" class="handle" aria-label="Bottom-right corner"></button>
+          <button type="button" class="handle" aria-label="Bottom-left corner"></button>
+          <canvas class="mag" width="120" height="120" hidden aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <p class="hint">Drag a corner, or focus it and use the arrow keys (Shift for bigger steps).</p>
+      <div class="row">
+        <button id="detect" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg>Auto-detect</button>
+        <button id="full" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-frame"/></svg>Whole photo</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>2 · Result</h2><span id="size" class="muted"></span></div>
+      <div class="result">
+        <canvas id="out" aria-label="Straightened scan preview"></canvas>
+        <div id="busy" class="busy" hidden><span class="spin"></span></div>
+      </div>
+      <fieldset class="seg">
+        <legend>Look</legend>
+        <label><input type="radio" name="filter" value="color" checked><span>Color</span></label>
+        <label><input type="radio" name="filter" value="gray"><span>Gray</span></label>
+        <label><input type="radio" name="filter" value="bw"><span>Black &amp; white</span></label>
+      </fieldset>
+      <div class="row">
+        <button id="rl" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-rot-l"/></svg>Rotate left</button>
+        <button id="rr" class="btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-rot-r"/></svg>Rotate right</button>
+      </div>
+      <div class="row">
+        <button class="btn primary dl" type="button" data-fmt="pdf"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>PDF</button>
+        <button class="btn dl" type="button" data-fmt="png">PNG</button>
+        <button class="btn dl" type="button" data-fmt="jpeg">JPG</button>
+      </div>
+    </div>
+  </section>
 </main>
-<script id="worker" type="text/js-worker">
-'use strict';
-importScripts('opencv.js'); // rewritten to an absolute URL before the worker starts (Blob workers have no base URL)
-const DETECT_SIDE = 600;
-let src = null; // cv.Mat of the loaded photo, kept here so crop only needs the corners
-// Don't `await cv`: the module is a thenable that resolves to itself and never settles.
-const ready = new Promise(res => {
-  const t = setInterval(() => { if (self.cv && cv.Mat) { clearInterval(t); postMessage({ type: 'ready' }); res(); } }, 50);
-});
 
-/* ---------- geometry ---------- */
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-function order(p) { // -> [tl,tr,br,bl]
-  const s = p.map(q => q[0] + q[1]), d = p.map(q => q[0] - q[1]);
-  return [p[s.indexOf(Math.min(...s))], p[d.indexOf(Math.max(...d))],
-          p[s.indexOf(Math.max(...s))], p[d.indexOf(Math.min(...d))]];
-}
-function cosAt(a, b, c) { // cosine of angle at b
-  const u = [a[0]-b[0], a[1]-b[1]], v = [c[0]-b[0], c[1]-b[1]];
-  return (u[0]*v[0] + u[1]*v[1]) / (Math.hypot(...u) * Math.hypot(...v) + 1e-9);
-}
-function validQuad(q) { // convex-ish, all angles near 90deg (|cos| < 0.3)
-  return q.every((p, i) => Math.abs(cosAt(q[(i+3)%4], p, q[(i+1)%4])) < 0.3);
-}
+<p id="status" class="status" role="status" aria-live="polite">Loading scanner engine…</p>
+<div id="toast" class="toast" role="alert" hidden></div>
 
-/* ---------- detection (every Mat is freed) ---------- */
-function detect(img) {
-  const del = [];
-  const T = m => (del.push(m), m);
-  try {
-    const k = DETECT_SIDE / Math.max(img.cols, img.rows);
-    const small = T(new cv.Mat());
-    cv.resize(img, small, new cv.Size(Math.round(img.cols * k), Math.round(img.rows * k)));
-    cv.cvtColor(small, small, cv.COLOR_RGBA2RGB);
-    const blur = T(new cv.Mat());
-    cv.medianBlur(small, blur, 9);
-    const chans = T(new cv.MatVector());
-    cv.split(blur, chans);
-    const kernel = T(cv.Mat.ones(3, 3, cv.CV_8U));
-    const srcArea = small.rows * small.cols;
-    let best = null, bestArea = 0;
-
-    for (let c = 0; c < 3; c++) {
-      const ch = chans.get(c);
-      for (let l = 0; l < 2; l++) {
-        const edges = new cv.Mat();
-        if (l === 0) { cv.Canny(ch, edges, 10, 20); cv.dilate(edges, edges, kernel); }
-        else cv.threshold(ch, edges, 128, 255, cv.THRESH_BINARY);
-        const contours = new cv.MatVector(), hier = new cv.Mat();
-        cv.findContours(edges, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
-        for (let i = 0; i < contours.size(); i++) {
-          const cnt = contours.get(i), approx = new cv.Mat();
-          cv.approxPolyDP(cnt, approx, 0.02 * cv.arcLength(cnt, true), true);
-          if (approx.rows === 4 && cv.isContourConvex(approx)) {
-            const area = Math.abs(cv.contourArea(approx));
-            if (area > srcArea * 0.2 && area < srcArea * 0.98 && area > bestArea) {
-              const d = approx.data32S;
-              const q = order([[d[0],d[1]],[d[2],d[3]],[d[4],d[5]],[d[6],d[7]]]);
-              if (validQuad(q)) { best = q; bestArea = area; }
-            }
-          }
-          cnt.delete(); approx.delete();
-        }
-        contours.delete(); hier.delete(); edges.delete();
-      }
-      ch.delete();
-    }
-    return best && best.map(p => [p[0] / k, p[1] / k]);
-  } finally { del.forEach(m => m.delete()); }
-}
-
-/* ---------- warp ---------- */
-function warp(img, q) {
-  let out, ow, oh;
-  const w = Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])));
-  const h = Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2])));
-  if (w < 2 || h < 2) throw new Error('Selection is too small');
-  const from = cv.matFromArray(4, 1, cv.CV_32FC2, q.flat());
-  const to = cv.matFromArray(4, 1, cv.CV_32FC2, [0,0, w,0, w,h, 0,h]);
-  const M = cv.getPerspectiveTransform(from, to), dst = new cv.Mat();
-  try {
-    cv.warpPerspective(img, dst, M, new cv.Size(w, h), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
-    out = new Uint8ClampedArray(dst.data); ow = w; oh = h;
-  } finally { from.delete(); to.delete(); M.delete(); dst.delete(); }
-  return { buf: out.buffer, w: ow, h: oh };
-}
-
-
-onmessage = async ({ data: m }) => {
-  await ready;
-  try {
-    if (m.type === 'load') {
-      if (src) src.delete();
-      src = cv.matFromImageData({ data: new Uint8ClampedArray(m.buf), width: m.w, height: m.h });
-      postMessage({ id: m.id, pts: detect(src) });
-    } else if (m.type === 'crop') {
-      const r = warp(src, m.pts);
-      postMessage({ id: m.id, ...r }, [r.buf]);
-    }
-  } catch (e) { postMessage({ id: m.id, error: String(e.message || e) }); }
-};
-</script>
-<script>
-'use strict';
-const $ = id => document.getElementById(id);
-const out = $('out'), view = $('view'), vctx = view.getContext('2d');
-const MAX_SIDE = 4000, MAG_R = 60, MAG_ZOOM = 2.5, HIT = 28;
-
-let src = null;          // {cols, rows} of the loaded photo (pixels live in the worker)
-let srcCanvas = null;    // same pixels, for drawing
-let pts = [];            // 4 corners [tl,tr,br,bl] in image coordinates
-let scale = 1;           // display px per image px
-let drag = -1, dragPos = null;
-
-const setStatus = (t, busy) => { $('status').textContent = t; document.body.classList.toggle('busy', !!busy); };
-const worker = new Worker(URL.createObjectURL(new Blob([$('worker').textContent.replace("'opencv.js'", JSON.stringify(new URL('opencv.js', location.href).href))], { type: 'text/javascript' })));
-const pending = new Map();
-let nextId = 0;
-const cvReady = new Promise(res => { pending.set('ready', res); });
-worker.onmessage = ({ data: m }) => {
-  const key = m.type === 'ready' ? 'ready' : m.id, p = pending.get(key);
-  if (!p) return;
-  pending.delete(key);
-  m.error ? p.reject(new Error(m.error)) : p.resolve ? p.resolve(m) : p(m);
-};
-const call = (msg, transfer) => new Promise((resolve, reject) => {
-  const id = ++nextId;
-  pending.set(id, { resolve, reject });
-  worker.postMessage({ ...msg, id }, transfer);
-});
-cvReady.then(() => setStatus('Ready'));
-
-/* ---------- loading ---------- */
-async function loadBitmap(blobOrCanvas) {
-  await cvReady;
-  setStatus('Detecting edges…', true);
-  $('crop').disabled = true;
-  try {
-    const bmp = blobOrCanvas instanceof Blob
-      ? await createImageBitmap(blobOrCanvas, { imageOrientation: 'from-image' })
-      : blobOrCanvas;
-    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-    srcCanvas = document.createElement('canvas');
-    srcCanvas.width = Math.round(bmp.width * k); srcCanvas.height = Math.round(bmp.height * k);
-    srcCanvas.getContext('2d').drawImage(bmp, 0, 0, srcCanvas.width, srcCanvas.height);
-    const W = srcCanvas.width, H = srcCanvas.height;
-    const img = srcCanvas.getContext('2d').getImageData(0, 0, W, H);
-    src = { cols: W, rows: H };
-    const found = (await call({ type: 'load', buf: img.data.buffer, w: W, h: H }, [img.data.buffer])).pts;
-    pts = found || [[0,0],[W,0],[W,H],[0,H]];
-    layout(); draw();
-    $('crop').disabled = false;
-    setStatus(found ? 'Document found — adjust corners if needed' : 'No document found — drag corners manually');
-  } catch (e) { setStatus('Failed: ' + e.message); console.error(e); }
-  document.body.classList.remove('busy');
-}
-
-$('file').onchange = e => e.target.files[0] && loadBitmap(e.target.files[0]);
-$('sample').onclick = () => loadBitmap(makeSample());
-
-/* ---------- view / dragging ---------- */
-function layout() {
-  const maxW = Math.min(innerWidth - 40, 720), maxH = innerHeight * 0.7;
-  scale = Math.min(maxW / src.cols, maxH / src.rows);
-  view.width = Math.round(src.cols * scale); view.height = Math.round(src.rows * scale);
-}
-addEventListener('resize', () => { if (src) { layout(); draw(); } });
-
-function draw() {
-  vctx.clearRect(0, 0, view.width, view.height);
-  vctx.drawImage(srcCanvas, 0, 0, view.width, view.height);
-  const p = pts.map(q => [q[0] * scale, q[1] * scale]);
-  vctx.beginPath(); p.forEach((q, i) => i ? vctx.lineTo(...q) : vctx.moveTo(...q)); vctx.closePath();
-  vctx.fillStyle = 'rgba(45,127,249,.18)'; vctx.fill();
-  vctx.strokeStyle = '#2d7ff9'; vctx.lineWidth = 2; vctx.stroke();
-  p.forEach((q, i) => { vctx.beginPath(); vctx.arc(q[0], q[1], 9, 0, 7);
-    vctx.fillStyle = i === drag ? '#fff' : '#2d7ff9'; vctx.fill(); vctx.strokeStyle = '#fff'; vctx.stroke(); });
-  if (drag >= 0) magnifier(p[drag]);
-}
-function magnifier([x, y]) { // shown above the finger; flips below near the top edge
-  const cy = y - MAG_R - 40 > MAG_R ? y - MAG_R - 40 : y + MAG_R + 40;
-  const cx = Math.min(Math.max(x, MAG_R), view.width - MAG_R);
-  vctx.save();
-  vctx.beginPath(); vctx.arc(cx, cy, MAG_R, 0, 7); vctx.clip();
-  vctx.fillStyle = '#000'; vctx.fillRect(cx - MAG_R, cy - MAG_R, 2 * MAG_R, 2 * MAG_R);
-  const sw = 2 * MAG_R / MAG_ZOOM / scale; // source-pixel window around the point
-  vctx.drawImage(srcCanvas, pts[drag][0] - sw / 2, pts[drag][1] - sw / 2, sw, sw, cx - MAG_R, cy - MAG_R, 2 * MAG_R, 2 * MAG_R);
-  vctx.restore();
-  vctx.beginPath(); vctx.arc(cx, cy, MAG_R, 0, 7); vctx.strokeStyle = '#fff'; vctx.lineWidth = 3; vctx.stroke();
-  vctx.beginPath(); vctx.moveTo(cx - 8, cy); vctx.lineTo(cx + 8, cy); vctx.moveTo(cx, cy - 8); vctx.lineTo(cx, cy + 8);
-  vctx.strokeStyle = '#f33'; vctx.lineWidth = 1.5; vctx.stroke();
-}
-const evPos = e => { const r = view.getBoundingClientRect();
-  return [(e.clientX - r.left) * view.width / r.width, (e.clientY - r.top) * view.height / r.height]; };
-
-view.onpointerdown = e => {
-  if (!src) return;
-  const [x, y] = evPos(e);
-  let bi = -1, bd = HIT;
-  pts.forEach((q, i) => { const d = Math.hypot(q[0] * scale - x, q[1] * scale - y); if (d < bd) { bd = d; bi = i; } });
-  if (bi < 0) return;
-  drag = bi; view.setPointerCapture(e.pointerId); draw();
-};
-view.onpointermove = e => {
-  if (drag < 0) return;
-  const [x, y] = evPos(e);
-  pts[drag] = [Math.min(Math.max(x / scale, 0), src.cols), Math.min(Math.max(y / scale, 0), src.rows)];
-  draw();
-};
-view.onpointerup = view.onpointercancel = () => { drag = -1; if (src) draw(); };
-
-/* ---------- crop ---------- */
-$('crop').onclick = async () => {
-  setStatus('Cropping…', true);
-  try {
-    const r = await call({ type: 'crop', pts });
-    out.width = r.w; out.height = r.h;
-    out.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.buf), r.w, r.h), 0, 0);
-    const a = $('dl'); $('out').toBlob(b => { URL.revokeObjectURL(a.href); a.href = URL.createObjectURL(b); a.hidden = false; });
-    setStatus('Done');
-  } catch (e) { setStatus('Failed: ' + e.message); }
-  document.body.classList.remove('busy');
-};
-
-/* ---------- synthetic demo photo: a skewed page on a desk ---------- */
-function makeSample() {
-  const c = document.createElement('canvas'); c.width = 1000; c.height = 750;
-  const g = c.getContext('2d');
-  g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, 1000, 750);
-  const q = [[170, 90], [830, 150], [900, 640], [110, 600]];
-  g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 25; g.shadowOffsetX = 10; g.shadowOffsetY = 12;
-  g.beginPath(); q.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath();
-  g.fillStyle = '#f4f1ea'; g.fill(); g.restore();
-  g.strokeStyle = '#555'; g.lineWidth = 6; g.lineCap = 'round';
-  const lerp = (a, b, t) => [a[0] + (b[0]-a[0]) * t, a[1] + (b[1]-a[1]) * t];
-  for (let i = 0; i < 11; i++) { // text lines follow the page's perspective
-    const t = 0.12 + i * 0.075, l = lerp(q[0], q[3], t), r = lerp(q[1], q[2], t);
-    const e = i % 4 === 3 ? 0.55 : 0.9;
-    g.beginPath(); g.moveTo(...lerp(l, r, 0.08)); g.lineTo(...lerp(l, r, e)); g.stroke();
-  }
-  return c;
-}
-</script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
