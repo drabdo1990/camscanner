@@ -248,6 +248,17 @@ function bunching(vals, bin) { // coefficient of variation of a histogram of the
   const mean = vals.length / n; let ss = 0; for (const c of h) ss += (c - mean) ** 2;
   return Math.sqrt(ss / n) / mean;
 }
+/** Residual tilt of the text lines (a few degrees at most, e.g. from slightly-off page corners): rotate the blob centers
+    by whichever angle makes the lines bunch up most. Without this, a tilted line smears across its neighbours. */
+function deskew(blobs, bin) {
+  let best = 0, bestV = -1;
+  for (let a = -4; a <= 4; a += 0.25) {
+    const t = a * Math.PI / 180, v = bunching(blobs.map(b => b[1] * Math.cos(t) - b[0] * Math.sin(t)), bin);
+    if (v > bestV) { bestV = v; best = t; }
+  }
+  const c = Math.cos(best), s = Math.sin(best);
+  return blobs.map(b => [b[0] * c + b[1] * s, b[1] * c - b[0] * s, b[2], b[3]]);
+}
 /** blobs: [cx, cy, w, h] with text lines horizontal. Per text line, the blob tops are compared with the blob bottoms:
     positive = upright (baseline tight), negative = upside down. Also returns the share of lines voting the same way. */
 function uprightScore(blobs, mh) {
@@ -292,9 +303,10 @@ function orient(img, q) {
     const sideways = ratio <= SIDE_R;
     const set = sideways ? blobs.map(([cx, cy, bw, bh]) => [H - cy, cx, bh, bw]) : blobs; // rotate 90 CW so the lines are horizontal
     const asp = quant(set.map(b => b[2] / b[3]), 0.5); // letter shape, measured with the lines horizontal
-    const { score, agree } = uprightScore(set, sideways ? quant(set.map(b => b[3]), 0.5) : mh);
+    const mhs = sideways ? quant(set.map(b => b[3]), 0.5) : mh;
+    const { score, agree } = uprightScore(deskew(set, Math.max(2, mhs / 2)), mhs);
     const letters = asp <= 1.05 && blobs.length >= MIN_LETTERS && agree >= 0.75; // little text, or joined-up scripts (e.g. Arabic) that give fake votes: no direction call
-    if (!letters || Math.abs(score) < DIR_T) return { rot: sideways ? null : 0, sideways, score, ratio, asp, n: blobs.length };
+    if (!letters || Math.abs(score) < DIR_T) return { rot: null, sideways, score, ratio, asp, n: blobs.length };
     return { rot: (sideways ? 1 : 0) + (score > 0 ? 0 : 2), sideways, score, ratio, asp, n: blobs.length };
   } finally { from.delete(); to.delete(); M.delete(); dst.delete(); gray.delete(); norm.delete(); labels.delete(); stats.delete(); cents.delete(); if (bg) bg.delete(); }
 }

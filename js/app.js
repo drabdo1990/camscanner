@@ -35,18 +35,22 @@ document.querySelectorAll('input[name=theme]').forEach(r => { r.onchange = () =>
 /* ---------- live preview: coalesces bursts into at most one crop in flight ---------- */
 let inflight = false, dirty = false;
 async function recrop() {
-  if (!editor.valid) { status('The corners cross. Drag them back so the outline is a four-sided shape.'); return; }
+  if (!editor.valid) { // the result on screen is stale: don't let it be downloaded or added
+    document.querySelectorAll('.dl, #addpage').forEach(b => { b.disabled = true; });
+    status('The corners cross. Drag them back so the outline is a four-sided shape.'); return;
+  }
   if (inflight) { dirty = true; return; }
   inflight = true; busy(true);
   try {
     do {
       dirty = false;
       const img = await scanner.crop(editor.points, filter, rot);
+      if (!editor.valid) break; // the corners were crossed while this was being computed: it is stale
       out.width = img.width; out.height = img.height;
       out.getContext('2d').putImageData(img, 0, 0);
       if ($('#status').textContent.startsWith('The corners cross')) status('Selection updated.');
       $('#size').textContent = `${img.width} × ${img.height}px`;
-      document.querySelectorAll('.dl').forEach(b => { b.disabled = false; });
+      document.querySelectorAll('.dl, #addpage').forEach(b => { b.disabled = false; });
     } while (dirty);
   } catch (e) { fail(e); }
   inflight = false; busy(false);
@@ -66,7 +70,7 @@ async function load(source, corners = null) {
   try {
     status('Detecting edges…');
     $('#intake').hidden = true; $('#camera').hidden = true; $('#work').hidden = false;
-    document.querySelectorAll('.dl').forEach(b => { b.disabled = true; });
+    document.querySelectorAll('.dl, #addpage').forEach(b => { b.disabled = true; });
     busy(true);
     const bmp = source instanceof Blob
       ? await createImageBitmap(source, { imageOrientation: 'from-image' })
@@ -110,18 +114,18 @@ const camera = new Camera($('#camera'), scanner, async (canvas, corners) => {
   const ok = await load(canvas, corners);           // crops to the document; the rest of the frame is ignored
   if (ok && corners && $('#keep').checked) {        // scanner mode: bank the page and go straight back to the camera
     await addPage();
-    await openCamera();
+    await openCamera(true);
   }
 });
 const closeCamera = () => { camera.stop(); $('#camera').hidden = true; $('#intake').hidden = false; status('Ready.'); };
-async function openCamera() {
+async function openCamera(skipSame = false) {
   if (!navigator.mediaDevices?.getUserMedia) { $('#cam').click(); return; } // no live camera API: use the OS camera picker
   $('#intake').hidden = true; $('#work').hidden = true; $('#camera').hidden = false;
   status('Starting camera…');
-  try { await camera.start(); if ($('#camera').hidden) camera.stop(); else status('Camera ready.'); } // closed while starting: release it
+  try { await camera.start(skipSame); if ($('#camera').hidden) camera.stop(); else status('Camera ready.'); } // closed while starting: release it
   catch (e) { if ($('#camera').hidden) return; closeCamera(); fail(new Error(e.name === 'NotAllowedError' ? 'Camera permission was denied' : 'Could not start the camera'), 'You can still use Choose photo.'); }
 }
-$('#camopen').onclick = openCamera;
+$('#camopen').onclick = () => openCamera();
 $('#camclose').onclick = closeCamera;
 addEventListener('pagehide', () => camera.stop());
 

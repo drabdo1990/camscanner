@@ -17,6 +17,7 @@ const SHARP_NEAR = 0.85;  // current sharpness must be at least this fraction of
 const SHARP_FLAT = 0.12;  // ...and change by less than this between detections
 const SHARP_DECAY = 0.97; // the remembered best fades so a permanent change in sharpness can't block capture forever
 const FOCUS_TIMEOUT = 2500; // after this long steady, capture even if sharpness never settles
+const SAME_TOL = 0.1;     // after a keep-scanning capture, the page must leave or move this far (fraction of the diagonal) before the next auto-capture
 const GRACE = 2;          // detections that may miss in a row (flicker) without breaking the hold
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,6 +31,7 @@ export class Camera {
   #smooth = null; #anchor = null; #since = 0; #samples = 0; #lastT = 0;   // steadiness
   #sharp = null; #sharpBest = 0; #sharpPrev = null;                        // focus
   #miss = 0;                                                               // consecutive detections without a document
+  #last = null;                                                            // corners of the last capture, while that page is still in view
 
   /** root: the #camera section. onCapture(canvas, corners|null) is called once per capture. */
   constructor(root, scanner, onCapture) {
@@ -45,7 +47,9 @@ export class Camera {
 
   get active() { return this.#running; }
 
-  async start() {
+  /** skipSame: keep-scanning restart; don't auto-capture the page that was just captured while it is still in view. */
+  async start(skipSame = false) {
+    if (!skipSame) this.#last = null;
     this.#stream = await navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 },
@@ -111,6 +115,8 @@ export class Camera {
     } else if (++this.#miss > GRACE) { this.#smooth = null; this.#lastT = 0; this.#resetHold(); }
 
     const shown = this.#smooth && this.#miss <= GRACE ? this.#smooth : null; // keeps the outline through a missed detection or two
+    if (this.#last && (this.#miss > GRACE || (shown && moved(shown, this.#last) > SAME_TOL * diag))) this.#last = null; // the page left or moved on: re-arm
+    const same = !!this.#last;
     this.#poly.setAttribute('points', shown ? shown.map(p => p.join(',')).join(' ') : '');
     const auto = this.#root.querySelector('.autocap').checked;
     const elapsed = shown && this.#anchor ? now - this.#since : 0;
@@ -118,11 +124,12 @@ export class Camera {
     const focused = this.#sharp != null && this.#sharpPrev != null && this.#sharp >= SHARP_NEAR * this.#sharpBest &&
       Math.abs(this.#sharp - this.#sharpPrev) <= SHARP_FLAT * Math.max(this.#sharp, 0.01);
     const ready = steady && (focused || elapsed >= FOCUS_TIMEOUT);
-    this.#bar.value = auto && shown ? Math.min(1, elapsed / HOLD_MS, this.#samples / MIN_SAMPLES) : 0;
+    this.#bar.value = auto && shown && !same ? Math.min(1, elapsed / HOLD_MS, this.#samples / MIN_SAMPLES) : 0;
     this.#hint.textContent = !shown ? 'Point the camera at a document on a contrasting surface.'
+      : same ? 'Page saved. Remove it or move to the next page.'
       : !auto ? 'Document found. Press Capture.'
       : ready ? 'Capturing…' : steady ? 'Focusing…' : 'Document found. Hold steady…';
-    if (shown && auto && ready) this.#capture();
+    if (shown && auto && ready && !same) this.#capture();
   }
 
   #capture() {
@@ -131,6 +138,7 @@ export class Camera {
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
     const pts = this.#smooth && this.#miss <= GRACE ? this.#smooth : null; // video pixels, same space as the full-size frame
+    this.#last = pts;
     this.stop();
     navigator.vibrate?.(40); // tiny tick on phones that support it
     this.#onCapture(c, pts);

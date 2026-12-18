@@ -37,6 +37,8 @@ function rotated(src, deg) { // content turned `deg` degrees clockwise
   g.putImageData(im, 0, 0); return c;
 }
 const KINDS = ['font:Arial', 'font:Georgia', 'font:Courier New', 'font:Times New Roman', 'barcode', 'table', 'arabic'];
+// Right = turned correctly, or (for an upright page) left alone. Unsure on a turned page does nothing: safe, but not counted right.
+const good = (o, want) => o.rot === want || (want === 0 && o.rot === null && !o.sideways);
 let pass = 0, total = 0, wrongTurn = 0, right = 0, unsureN = 0;
 for (const kind of KINDS) {
   const src = page(kind);
@@ -48,10 +50,24 @@ for (const kind of KINDS) {
     const rightHere = o.rot === want, unsure = o.rot === null || (o.rot === 0 && !o.sideways && want !== 0 && false);
     const wrong = o.rot !== null && o.rot !== want;
     const ok = info ? true : !wrong; if (!info && o.rot === null) unsureN++;
-    if (!info) { total++; if (ok) pass++; if (wrong) wrongTurn++; if (o.rot === want) right++; }
+    if (!info) { total++; if (ok) pass++; if (wrong) wrongTurn++; if (good(o, want)) right++; }
     document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${info ? 'info' : ok ? 'ok' : 'bad'}"><td>${kind}</td><td>${deg}°</td><td>${want}</td><td>${o.rot === null ? 'unsure' : o.rot}${o.sideways ? ' (sideways)' : ''}</td><td>${o.score.toFixed(2)} / ${(o.ratio||0).toFixed(2)} / asp ${(o.asp||0).toFixed(2)} n${o.n||0}</td><td>${info ? 'info' : ok ? 'pass' : 'FAIL'}</td></tr>`);
   }
 }
-document.getElementById('summary').textContent = `Right ${right} / ${total}, unsure ${total - right - wrongTurn}, wrong ${wrongTurn} → ${wrongTurn === 0 && right >= 20 ? 'PASS' : 'FAIL'}`;
-window.__o = { right, total, wrongTurn };
+// Photo-like cases: the page sits tilted on a desk and its corners come from the real detector (so they are slightly off).
+let rightP = 0, totalP = 0;
+for (const kind of ['font:Arial', 'font:Georgia', 'font:Times New Roman']) {
+  const src = page(kind);
+  for (const deg of [0, 90, 180, 270]) {
+    const p = rotated(src, deg), c = document.createElement('canvas'); c.width = c.height = 1700; const g = c.getContext('2d');
+    g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, 1700, 1700); g.translate(850, 850); g.rotate(3 * Math.PI / 180);
+    g.shadowColor = '#0008'; g.shadowBlur = 20; g.drawImage(p, -p.width / 2, -p.height / 2);
+    const pts = await scanner.load(c.getContext('2d').getImageData(0, 0, 1700, 1700), true), want = (4 - deg / 90) % 4;
+    const o = pts ? await scanner.orient(pts) : { rot: null, sideways: false, score: 0 };
+    const wrong = o.rot !== null && o.rot !== want; totalP++; if (good(o, want)) rightP++; if (wrong) wrongTurn++;
+    document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${wrong ? 'bad' : 'ok'}"><td>photo ${kind}</td><td>${deg}° + 3° tilt${pts ? '' : ' (not detected)'}</td><td>${want}</td><td>${o.rot === null ? 'unsure' : o.rot}${o.sideways ? ' (sideways)' : ''}</td><td>${o.score.toFixed(2)}</td><td></td></tr>`);
+  }
+}
+document.getElementById('summary').textContent = `Flat: right ${right} / ${total}. Photo-like: right ${rightP} / ${totalP}. Wrong turns: ${wrongTurn} → ${wrongTurn === 0 && right >= 20 && rightP >= 10 ? 'PASS' : 'FAIL'}`;
+window.__o = { right, total, rightP, totalP, wrongTurn };
 </script></body></html>

@@ -61,6 +61,27 @@ for (const p of PROFILES) {
   document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>${p.name}</td><td>${timedOut ? 'never' : ms + ' ms'}</td><td>${r.speed}</td><td>${r.blur}</td><td>${p.rule}</td><td>${ok ? 'pass' : 'FAIL'}</td></tr>`);
   clearInterval(iv); if ($('#camera').hidden) { await w(2500); $('#new').click(); } else $('#camclose').click(); await w(300);
 }
-document.getElementById('summary').textContent = `Passed ${pass} / ${PROFILES.length}`;
-window.__sim = { pass, total: PROFILES.length };
+
+// Keep scanning: the page stays in view after a capture, so it must be saved once, not again and again; then it
+// leaves the view and comes back, and the next capture must happen.
+{
+  const fc = document.createElement('canvas'); fc.width = 1280; fc.height = 720; const g = fc.getContext('2d'); let present = true;
+  const draw = () => { g.fillStyle = '#6b4a2f'; g.fillRect(0, 0, 1280, 720); if (!present) return;
+    g.beginPath(); BASE.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath(); g.fillStyle = '#f4f1ea'; g.fill();
+    g.strokeStyle = '#555'; g.lineWidth = 6; for (let i = 0; i < 9; i++) { const y = 170 + i * 45; g.beginPath(); g.moveTo(360, y); g.lineTo(880, y); g.stroke(); } };
+  const iv = setInterval(draw, 50); draw();
+  win.navigator.mediaDevices.getUserMedia = async () => fc.captureStream(20);
+  const count = () => +($('#pcount').textContent.match(/\d+/) || [0])[0], n0 = count();
+  $('#keep').checked = true; $('#camopen').click();
+  for (let i = 0; i < 400 && count() === n0; i++) await w(50);
+  const first = count() - n0; await w(7000); const dup = count() - n0 - first;       // still in view: no more pages
+  present = false; await w(2500); present = true;                                    // page leaves, then returns
+  for (let i = 0; i < 400 && count() === n0 + first + dup; i++) await w(50);
+  const again = count() - n0 - first - dup;
+  const ok = first === 1 && dup === 0 && again >= 1; if (ok) pass++;
+  document.getElementById('t').insertAdjacentHTML('beforeend', `<tr class="${ok ? 'ok' : 'bad'}"><td>keep scanning: page left in view</td><td>${first} saved, ${dup} duplicates, ${again} after it returned</td><td></td><td></td><td>saved once; the next page is taken after it leaves</td><td>${ok ? 'pass' : 'FAIL'}</td></tr>`);
+  clearInterval(iv); $('#camclose').click(); $('#keep').checked = false;
+}
+document.getElementById('summary').textContent = `Passed ${pass} / ${PROFILES.length + 1}`;
+window.__sim = { pass, total: PROFILES.length + 1 };
 </script></body></html>

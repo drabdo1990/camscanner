@@ -16,7 +16,7 @@ export async function loadPages() {
       const q = db.transaction('kv').objectStore('kv').get('pages');
       q.onsuccess = () => resolve(q.result || []);
       q.onerror = () => reject(q.error);
-    });
+    }).finally(() => db.close());
   } catch { return []; }
 }
 
@@ -29,6 +29,6 @@ export async function savePages(pages) {
       tx.objectStore('kv').put(pages, 'pages');
       tx.oncomplete = () => resolve(true);
       tx.onerror = tx.onabort = () => resolve(false);
-    });
+    }).finally(() => db.close());
   } catch { return false; }
 }
