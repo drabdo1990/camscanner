@@ -1,5 +1,6 @@
 import { Scanner } from './scanner.js';
 import { Editor } from './editor.js';
+import { Camera } from './camera.js';
 import { pagesToPdf } from './pdf.js';
 import { loadPages, savePages } from './store.js';
 
@@ -13,10 +14,10 @@ let srcCanvas = null, filter = 'color', rot = 0;
 const status = t => { $('#status').textContent = t; };
 const busy = on => { $('#busy').hidden = !on; };
 let toastTimer;
-function fail(e) {
+function fail(e, tip = 'Try another photo or adjust the corners.') {
   console.error(e);
   const t = $('#toast');
-  t.textContent = `${e.message || e}. Try another photo or adjust the corners.`;
+  t.textContent = `${e.message || e}. ${tip}`;
   t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
@@ -51,10 +52,10 @@ async function recrop() {
 const editor = new Editor($('#stage'), { onMove: recrop, onCommit: recrop });
 
 /* ---------- loading a photo ---------- */
-async function load(source) {
+async function load(source, corners = null) { // corners: already found by the live camera
   try {
     status('Detecting edges…');
-    $('#intake').hidden = true; $('#work').hidden = false;
+    $('#intake').hidden = true; $('#camera').hidden = true; $('#work').hidden = false;
     document.querySelectorAll('.dl').forEach(b => { b.disabled = true; });
     busy(true);
     const bmp = source instanceof Blob
@@ -66,7 +67,10 @@ async function load(source) {
     const g = srcCanvas.getContext('2d', { willReadFrequently: true });
     g.drawImage(bmp, 0, 0, srcCanvas.width, srcCanvas.height);
     rot = 0;
-    const found = await scanner.load(g.getImageData(0, 0, srcCanvas.width, srcCanvas.height));
+    const k2 = srcCanvas.width / bmp.width; // corners come in the camera frame's pixels; the photo may be downscaled
+    const img = g.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+    const found = corners ? (await scanner.load(img, false), corners.map(p => [p[0] * k2, p[1] * k2]))
+                          : await scanner.load(img);
     editor.setImage(srcCanvas, found || [[0, 0], [srcCanvas.width, 0], [srcCanvas.width, srcCanvas.height], [0, srcCanvas.height]]);
     status(found ? 'Document found. Adjust the corners if needed.' : 'No document found. Drag the corners into place.');
     await recrop();
@@ -86,6 +90,22 @@ $('#detect').onclick = async () => {
 };
 $('#full').onclick = () => { editor.fullImage(); recrop(); status('Selection set to the whole photo.'); };
 $('#new').onclick = () => { $('#work').hidden = true; $('#intake').hidden = false; status('Ready.'); };
+
+/* ---------- live camera ---------- */
+const camera = new Camera($('#camera'), scanner, (canvas, corners) => {
+  status(corners ? 'Captured. Check the corners.' : 'Captured. No document outline yet; adjust the corners.');
+  load(canvas, corners);
+});
+const closeCamera = () => { camera.stop(); $('#camera').hidden = true; $('#intake').hidden = false; status('Ready.'); };
+$('#camopen').onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia) { $('#cam').click(); return; } // no live camera API: use the OS camera picker
+  $('#intake').hidden = true; $('#work').hidden = true; $('#camera').hidden = false;
+  status('Starting camera…');
+  try { await camera.start(); status('Camera ready.'); }
+  catch (e) { closeCamera(); fail(new Error(e.name === 'NotAllowedError' ? 'Camera permission was denied' : 'Could not start the camera'), 'You can still use Choose photo.'); }
+};
+$('#camclose').onclick = closeCamera;
+addEventListener('pagehide', () => camera.stop());
 
 /* ---------- inputs: pick, camera, drop, paste, sample ---------- */
 for (const id of ['#file', '#cam']) {

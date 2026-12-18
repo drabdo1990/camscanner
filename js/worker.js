@@ -30,7 +30,7 @@ function detect(img) {
   const del = [];
   const T = m => (del.push(m), m);
   try {
-    const k = DETECT_SIDE / Math.max(img.cols, img.rows);
+    const k = Math.min(1, DETECT_SIDE / Math.max(img.cols, img.rows)); // never upscale (camera frames are small)
     const small = T(new cv.Mat());
     cv.resize(img, small, new cv.Size(Math.round(img.cols * k), Math.round(img.rows * k)));
     cv.cvtColor(small, small, cv.COLOR_RGBA2RGB);
@@ -100,7 +100,10 @@ onmessage = async ({ data: m }) => {
     if (m.type === 'load') {
       if (src) src.delete();
       src = cv.matFromImageData({ data: new Uint8ClampedArray(m.buf), width: m.w, height: m.h });
-      postMessage({ id: m.id, pts: detect(src) });
+      postMessage({ id: m.id, pts: m.detect === false ? null : detect(src) });
+    } else if (m.type === 'frame') { // live camera frame: detect only, nothing kept
+      const f = cv.matFromImageData({ data: new Uint8ClampedArray(m.buf), width: m.w, height: m.h });
+      try { postMessage({ id: m.id, pts: detect(f) }); } finally { f.delete(); }
     } else if (m.type === 'crop') {
       const r = crop(src, m.pts, m.filter, m.rot);
       postMessage({ id: m.id, ...r }, [r.buf]);

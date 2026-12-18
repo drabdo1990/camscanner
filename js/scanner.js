@@ -28,11 +28,18 @@ export class Scanner {
     });
   }
 
-  /** Send the photo; resolves to detected corners [tl,tr,br,bl] or null. */
-  async load(imageData) {
+  /** Send the photo; resolves to detected corners [tl,tr,br,bl] or null. detect=false only stores it. */
+  async load(imageData, detect = true) {
     await this.ready;
     const { data, width, height } = imageData;
-    return (await this.#call({ type: 'load', buf: data.buffer, w: width, h: height }, [data.buffer])).pts;
+    return (await this.#call({ type: 'load', buf: data.buffer, w: width, h: height, detect }, [data.buffer])).pts;
+  }
+
+  /** Detect corners in one camera frame without keeping it. Resolves to [tl,tr,br,bl] or null. */
+  async frame(imageData) {
+    await this.ready;
+    const { data, width, height } = imageData;
+    return (await this.#call({ type: 'frame', buf: data.buffer, w: width, h: height }, [data.buffer])).pts;
   }
 
   /** Warp the loaded photo. Resolves to ImageData. */

@@ -5,6 +5,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 **Live:** https://drabdo1990.github.io/camscanner/
 
 ## Features
+- **Live camera scanning:** the camera view outlines the document as it finds it and captures only that area, automatically once the page is held steady (or with the Capture button)
 - **Automatic edge detection** (OpenCV.js) with draggable corners and a magnifier for precise placement
 - **Live preview** of the straightened result while you adjust
 - **Looks:** color, gray, black & white; rotate left/right
@@ -15,7 +16,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 - **Accessible:** keyboard-operable corner handles, screen-reader labels, visible focus, reduced-motion support
 
 ## How to use
-1. Choose or take a photo (or click **Try a sample**).
+1. Click **Scan with camera** and point it at the page, or choose a photo (or click **Try a sample**). The camera needs permission and a secure page (HTTPS or localhost).
 2. Check the outline. Drag a corner, or focus it and use the arrow keys (hold Shift for bigger steps). **Auto-detect** re-runs detection; **Whole photo** selects everything.
 3. Pick a look and rotation in the result panel.
 4. For more pages, click **Add page & scan next** and repeat. Use the arrows and trash buttons in the page strip to reorder or remove pages, or **Clear all** to start a new document.
@@ -35,6 +36,7 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 |---|---|
 | `index.html`, `css/styles.css` | Markup and design tokens (light/dark) |
 | `js/app.js` | Wiring: inputs, theme, live preview, pages, export |
+| `js/camera.js` | Live camera: stream, per-frame detection, outline, steady auto-capture |
 | `js/editor.js` | Corner editor: canvas, outline, handles, magnifier |
 | `js/scanner.js` | Promise API over the worker |
 | `js/worker.js` | OpenCV work: detection, perspective warp, filters, rotate (frees every `Mat`) |
@@ -45,6 +47,7 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 ## Limits
 - Pages are saved in this browser's IndexedDB on this device only (never uploaded). Clearing site data or using a private window loses them; the whole list is rewritten on each change, so very long documents get slow.
 - Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
+- Auto-capture waits for about a second of steady corners; turn it off to capture manually.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Needs a modern browser with Web Workers and `createImageBitmap`.
 

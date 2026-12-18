@@ -55,13 +55,29 @@
     <h1 id="h-intake">Turn a photo into a flat, clean scan</h1>
     <p class="lead">Edges are detected for you. Everything runs in your browser — your photos never leave this device.</p>
     <div class="row center">
-      <label class="btn primary"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>Choose photo
+      <button id="camopen" class="btn primary" type="button"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Scan with camera</button>
+      <label class="btn"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>Choose photo
         <input id="file" type="file" accept="image/*" hidden></label>
-      <label class="btn"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Take photo
-        <input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <input id="cam" type="file" accept="image/*" capture="environment" hidden>
       <button id="sample" class="btn ghost" type="button">Try a sample</button>
     </div>
     <p class="hint">You can also drop or paste an image anywhere on this page.</p>
+  </section>
+
+  <section id="camera" class="card cam" hidden aria-labelledby="h-cam">
+    <div class="card-head">
+      <h2 id="h-cam">Camera</h2>
+      <button id="camclose" class="btn ghost" type="button">Close</button>
+    </div>
+    <div class="camstage">
+      <video playsinline muted></video>
+      <svg class="outline" aria-hidden="true"><polygon/></svg>
+    </div>
+    <p class="hint camhint" role="status" aria-live="polite">Starting camera…</p>
+    <div class="row">
+      <button class="btn primary shutter" type="button"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Capture</button>
+      <label class="chk"><input type="checkbox" class="autocap" checked> Capture automatically when steady</label>
+    </div>
   </section>
 
   <section id="work" class="work" hidden>
