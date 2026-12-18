@@ -225,7 +225,9 @@ scanner.ready.then(() => { if (!pages.length) status('Ready.'); }).catch(e => { 
 
 /* ---------- PWA: offline cache + install button ---------- */
 if ('serviceWorker' in navigator) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable:', e)));
+  const register = () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('Offline mode unavailable:', e));
+  // The page may already be fully loaded by the time this module runs, in which case 'load' never fires again.
+  document.readyState === 'complete' ? register() : addEventListener('load', register);
 }
 let installEvent = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('#install').hidden = false; });
