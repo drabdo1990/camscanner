@@ -76,7 +76,7 @@ It is a static site: GitHub Pages serves the `main` branch from the repo root, a
 
 `tests/filters.html` runs the looks on five synthetic phone-style photos of a text page (even light with a yellow cast, strong gradient, hard shadow, dim and noisy, corner shadow) against a known ink mask and checks paper whiteness and evenness, ink darkness, and for black & white how much ink is kept versus how much paper turns black. Currently 20 / 20 (the unprocessed original passes only its own trivial check). It is synthetic, not real photos.
 
-`tests/detect.html` is a detection benchmark: 13 synthetic scenes at two sizes (low contrast, white on white, clutter, shadows, noise, blur, rotation and perspective, small and large pages) with known corners. A case passes when every corner is within 3% of the image diagonal. Serve the repo and open `/tests/detect.html`; the page reports `passed / total` and draws any failures. Currently 26 / 26.
+`tests/detect.html` is a detection benchmark: 14 synthetic scenes at two sizes (low contrast, white on white, clutter, shadows, noise, blur, rotation and perspective, small and large pages, a skewed box flap next to a small page) with known corners. A case passes when every corner is within 3% of the image diagonal. Serve the repo and open `/tests/detect.html`; the page reports `passed / total` and draws any failures. Currently 28 / 28.
 
 ## Credits and license
 Detection approach ported from [mayuce/AndroidDocumentScanner](https://github.com/mayuce/AndroidDocumentScanner) (MIT).
