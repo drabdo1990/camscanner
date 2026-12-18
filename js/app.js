@@ -52,7 +52,8 @@ async function recrop() {
 const editor = new Editor($('#stage'), { onMove: recrop, onCommit: recrop });
 
 /* ---------- loading a photo ---------- */
-async function load(source, corners = null) { // corners: already found by the live camera
+async function load(source, corners = null) {
+  $('#work').classList.toggle('result-first', !!corners); // corners: already found by the live camera
   try {
     status('Detecting edges…');
     $('#intake').hidden = true; $('#camera').hidden = true; $('#work').hidden = false;
@@ -72,9 +73,10 @@ async function load(source, corners = null) { // corners: already found by the l
     const found = corners ? (await scanner.load(img, false), corners.map(p => [p[0] * k2, p[1] * k2]))
                           : await scanner.load(img);
     editor.setImage(srcCanvas, found || [[0, 0], [srcCanvas.width, 0], [srcCanvas.width, srcCanvas.height], [0, srcCanvas.height]]);
-    status(found ? 'Document found. Adjust the corners if needed.' : 'No document found. Drag the corners into place.');
+    status(corners ? 'Cropped to the document. Not right? Adjust the corners.' : found ? 'Document found. Adjust the corners if needed.' : 'No document found. Drag the corners into place.');
     await recrop();
-  } catch (e) { fail(e); busy(false); status('Something went wrong.'); }
+    return true;
+  } catch (e) { fail(e); busy(false); status('Something went wrong.'); return false; }
 }
 
 /* Detect again on the original photo, without reloading it */
@@ -92,18 +94,22 @@ $('#full').onclick = () => { editor.fullImage(); recrop(); status('Selection set
 $('#new').onclick = () => { $('#work').hidden = true; $('#intake').hidden = false; status('Ready.'); };
 
 /* ---------- live camera ---------- */
-const camera = new Camera($('#camera'), scanner, (canvas, corners) => {
-  status(corners ? 'Captured. Check the corners.' : 'Captured. No document outline yet; adjust the corners.');
-  load(canvas, corners);
+const camera = new Camera($('#camera'), scanner, async (canvas, corners) => {
+  const ok = await load(canvas, corners);           // crops to the document; the rest of the frame is ignored
+  if (ok && corners && $('#keep').checked) {        // scanner mode: bank the page and go straight back to the camera
+    await addPage();
+    await openCamera();
+  }
 });
 const closeCamera = () => { camera.stop(); $('#camera').hidden = true; $('#intake').hidden = false; status('Ready.'); };
-$('#camopen').onclick = async () => {
+async function openCamera() {
   if (!navigator.mediaDevices?.getUserMedia) { $('#cam').click(); return; } // no live camera API: use the OS camera picker
   $('#intake').hidden = true; $('#work').hidden = true; $('#camera').hidden = false;
   status('Starting camera…');
-  try { await camera.start(); status('Camera ready.'); }
-  catch (e) { closeCamera(); fail(new Error(e.name === 'NotAllowedError' ? 'Camera permission was denied' : 'Could not start the camera'), 'You can still use Choose photo.'); }
-};
+  try { await camera.start(); if ($('#camera').hidden) camera.stop(); else status('Camera ready.'); } // closed while starting: release it
+  catch (e) { if ($('#camera').hidden) return; closeCamera(); fail(new Error(e.name === 'NotAllowedError' ? 'Camera permission was denied' : 'Could not start the camera'), 'You can still use Choose photo.'); }
+}
+$('#camopen').onclick = openCamera;
 $('#camclose').onclick = closeCamera;
 addEventListener('pagehide', () => camera.stop());
 
@@ -172,14 +178,15 @@ function remove(i) {
   if (!confirm(`Remove page ${i + 1}?`)) return;
   pages.splice(i, 1); renderPages(); persist(); status('Page removed.');
 }
-$('#addpage').onclick = async () => {
+async function addPage() {
   const t = document.createElement('canvas'); t.height = 224; t.width = Math.round(out.width * 224 / out.height);
   t.getContext('2d').drawImage(out, 0, 0, t.width, t.height);
   pages.push({ ...(await asPage()), thumb: t.toDataURL('image/jpeg', 0.7) });
   renderPages(); persist();
   $('#work').hidden = true; $('#intake').hidden = false;
   status(`Page ${pages.length} added. Scan another page or download the PDF.`);
-};
+}
+$('#addpage').onclick = addPage;
 $('#clear').onclick = () => {
   if (!confirm(`Remove all ${pages.length} pages? This cannot be undone.`)) return;
   pages.length = 0; renderPages(); persist(); status('Document cleared.');

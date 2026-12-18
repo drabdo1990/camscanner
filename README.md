@@ -5,7 +5,7 @@ Browser document scanner. Open a photo, let it find the page, fine-tune the corn
 **Live:** https://drabdo1990.github.io/camscanner/
 
 ## Features
-- **Live camera scanning:** the camera view outlines the document as it finds it and captures only that area, automatically once the page is held steady (or with the Capture button)
+- **Live camera scanning:** the camera view outlines the document as it finds it and captures only that area, automatically once the page is held steady (or with the Capture button). The result is cropped and straightened to the document; the rest of the frame is ignored. A progress bar shows the hold, and "Keep scanning" adds each page and reopens the camera for the next one
 - **Automatic edge detection** (OpenCV.js) with draggable corners and a magnifier for precise placement
 - **Live preview** of the straightened result while you adjust
 - **Looks:** color, gray, black & white; rotate left/right
@@ -47,7 +47,7 @@ Then open http://127.0.0.1:8766/. Opening `index.html` directly from disk will n
 ## Limits
 - Pages are saved in this browser's IndexedDB on this device only (never uploaded). Clearing site data or using a private window loses them; the whole list is rewritten on each change, so very long documents get slow.
 - Photos are downscaled to 4000px on the longest side. Each exported PDF page is a JPEG (quality 0.92).
-- Auto-capture waits for about a second of steady corners; turn it off to capture manually.
+- Auto-capture needs the corners to stay within about 1.2% of the frame diagonal for 0.8 s (normal hand tremor is fine, moving the camera restarts the hold, and a missed detection or two does not). Turn it off to capture manually. It does not check focus or motion blur.
 - Detection looks for a single, mostly rectangular page. If it misses, set the corners by hand.
 - Detection is tuned on synthetic scenes only (see Tests); real photos may behave differently.
 - Needs a modern browser with Web Workers and `createImageBitmap`.

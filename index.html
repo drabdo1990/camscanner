@@ -73,10 +73,12 @@
       <video playsinline muted></video>
       <svg class="outline" aria-hidden="true"><polygon/></svg>
     </div>
+    <progress class="hold" max="1" value="0" aria-label="Hold steady progress"></progress>
     <p class="hint camhint" role="status" aria-live="polite">Starting camera…</p>
     <div class="row">
       <button class="btn primary shutter" type="button"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Capture</button>
       <label class="chk"><input type="checkbox" class="autocap" checked> Capture automatically when steady</label>
+      <label class="chk"><input type="checkbox" id="keep"> Keep scanning: add each page and reopen the camera</label>
     </div>
   </section>
 

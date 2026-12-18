@@ -1,14 +1,22 @@
 // Live camera: shows the stream, outlines the document as it is found, and captures
-// only that area (the corners are handed to the editor so no second detection is needed).
-const DET_SIDE = 480;      // frames are shrunk to this before detection
-const INTERVAL = 140;      // ms between detections
-const STEADY_FRAMES = 6;   // consecutive steady detections before auto-capture (~1s)
-const STEADY_TOL = 0.01;   // max corner movement between detections, as a fraction of the frame diagonal
+// only that area (the corners are handed to the app so the result is cropped to the document).
+const DET_SIDE = 480;     // frames are shrunk to this before detection
+const INTERVAL = 120;     // ms between detections
+const STEADY_MS = 800;    // corners must stay put this long before auto-capture
+const STEADY_TOL = 0.012; // allowed corner drift from where the hold started, as a fraction of the frame diagonal
+const GRACE = 2;          // detections that may miss in a row (flicker) without breaking the hold
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Largest distance any corner is from its counterpart
+const moved = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
 
 export class Camera {
-  #root; #scanner; #onCapture; #vid; #poly; #stage; #hint; #stream = null; #running = false; #pts = null; #steady = 0;
+  #root; #scanner; #onCapture; #vid; #poly; #stage; #hint; #bar;
+  #stream = null; #running = false;
+  #last = null;     // latest detected corners (video pixels)
+  #anchor = null;   // corners where the current hold began
+  #since = 0;       // when the hold began (ms)
+  #miss = 0;        // consecutive detections without a document
 
   /** root: the #camera section. onCapture(canvas, corners|null) is called once per capture. */
   constructor(root, scanner, onCapture) {
@@ -17,6 +25,7 @@ export class Camera {
     this.#stage = root.querySelector('.camstage');
     this.#poly = root.querySelector('polygon');
     this.#hint = root.querySelector('.camhint');
+    this.#bar = root.querySelector('progress');
     root.querySelector('.shutter').onclick = () => this.#capture();
     new ResizeObserver(() => this.#layout()).observe(root);
   }
@@ -30,7 +39,7 @@ export class Camera {
     this.#vid.srcObject = this.#stream;
     await this.#vid.play();
     this.#layout();
-    this.#running = true; this.#steady = 0; this.#pts = null;
+    this.#running = true; this.#last = this.#anchor = null; this.#since = 0; this.#miss = 0;
     this.#loop();
   }
 
@@ -58,22 +67,27 @@ export class Camera {
       let found = null;
       try { found = await this.#scanner.frame(g.getImageData(0, 0, c.width, c.height)); } catch { /* skip this frame */ }
       if (!this.#running) break;
-      this.#update(found && found.map(p => [p[0] / k, p[1] / k]), Math.hypot(vw, vh));
+      this.#update(found && found.map(p => [p[0] / k, p[1] / k]), Math.hypot(vw, vh), performance.now());
       await sleep(Math.max(0, INTERVAL - (performance.now() - t0)));
     }
   }
 
-  #update(pts, diag) {
-    const prev = this.#pts;
-    this.#steady = pts && prev && pts.every((p, i) => Math.hypot(p[0] - prev[i][0], p[1] - prev[i][1]) < STEADY_TOL * diag)
-      ? this.#steady + 1 : 0;
-    this.#pts = pts;
-    this.#poly.setAttribute('points', pts ? pts.map(p => p.join(',')).join(' ') : '');
+  /** Hold logic: the hold restarts whenever any corner leaves a small zone around where it began. */
+  #update(pts, diag, now) {
+    if (pts) {
+      this.#miss = 0; this.#last = pts;
+      if (!this.#anchor || moved(pts, this.#anchor) > STEADY_TOL * diag) { this.#anchor = pts; this.#since = now; }
+    } else if (++this.#miss > GRACE) { this.#last = this.#anchor = null; this.#since = 0; }
+
+    const shown = this.#last; // keeps the outline through a missed detection or two
+    this.#poly.setAttribute('points', shown ? shown.map(p => p.join(',')).join(' ') : '');
     const auto = this.#root.querySelector('.autocap').checked;
-    this.#hint.textContent = !pts ? 'Point the camera at a document on a contrasting surface.'
-      : auto ? (this.#steady >= STEADY_FRAMES ? 'Capturing…' : 'Document found. Hold steady…')
-      : 'Document found. Press Capture.';
-    if (pts && auto && this.#steady >= STEADY_FRAMES) this.#capture();
+    const progress = shown && this.#anchor ? Math.min(1, (now - this.#since) / STEADY_MS) : 0;
+    this.#bar.value = auto ? progress : 0;
+    this.#hint.textContent = !shown ? 'Point the camera at a document on a contrasting surface.'
+      : !auto ? 'Document found. Press Capture.'
+      : progress >= 1 ? 'Capturing…' : 'Document found. Hold steady…';
+    if (shown && auto && progress >= 1) this.#capture();
   }
 
   #capture() {
@@ -81,7 +95,7 @@ export class Camera {
     const v = this.#vid, c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
-    const pts = this.#pts; // video pixels, same space as the full-size frame
+    const pts = this.#last; // video pixels, same space as the full-size frame
     this.stop();
     this.#onCapture(c, pts);
   }
